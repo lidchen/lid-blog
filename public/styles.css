@@ -1,8 +1,8 @@
 /* =====================================================================
-   LIN WORKBENCH — THREE BOLD, UNMISTAKABLY RETRO DESKTOP ERAS
-   A: 2007 水晶 Aero (Clear Crystal Aero Glass · Diagonal Refraction · Thick Glass Bezel)
-   B: 2005 经典 Aqua (Tiger/Leopard Brushed Aluminum · iTunes LCD · Zebra List · Dark HUD)
-   C: 1999 铂金浮雕 (Classic Mac Platinum · Striped Titlebar · 3D Chiseled Hardware Bevels)
+   LID-BLOG — THREE BOLD, UNMISTAKABLY RETRO DESKTOP ERAS
+   A: 2007 Crystal Aero (Clear Crystal Aero Glass · Diagonal Refraction · Thick Glass Bezel)
+   B: 2005 Classic Aqua (Tiger/Leopard Brushed Aluminum · iTunes LCD · Zebra List · Dark HUD)
+   C: 1999 Platinum (Classic Mac Platinum · Striped Titlebar · 3D Chiseled Hardware Bevels)
    Token-encapsulated CMF · 0% idle GPU/CPU · Zero-flash state restoration
    ===================================================================== */
 *, *::before, *::after {
@@ -80,7 +80,7 @@ button, input, textarea {
 }
 
 /* =====================================================================
-   THEME A — 2007 水晶 AERO (CLEAR COLORLESS CRYSTAL GLASS · VISTA/WIN7 ERA)
+   THEME A — 2007 CRYSTAL AERO (CLEAR COLORLESS CRYSTAL GLASS · VISTA/WIN7 ERA)
    ===================================================================== */
 :root,
 :root[data-theme="a"] {
@@ -248,7 +248,7 @@ button, input, textarea {
 }
 
 /* =====================================================================
-   THEME B — 2005 经典 AQUA (TIGER/LEOPARD ALUMINUM · iTUNES LCD · DARK HUD)
+   THEME B — 2005 CLASSIC AQUA (TIGER/LEOPARD ALUMINUM · iTUNES LCD · DARK HUD)
    ===================================================================== */
 :root[data-theme="b"] {
   --bg-canvas: #c7cbd2;
@@ -403,7 +403,7 @@ button, input, textarea {
 }
 
 /* =====================================================================
-   THEME C — 1999 铂金浮雕 (CLASSIC MAC OS 9 PLATINUM · 3D CHISELED HARDWARE)
+   THEME C — 1999 PLATINUM (CLASSIC MAC OS 9 PLATINUM · 3D CHISELED HARDWARE)
    ===================================================================== */
 :root[data-theme="c"] {
   --bg-canvas: #c6c6c0;
@@ -2591,6 +2591,7 @@ body.is-resizing #list-col {
   display: none !important;
 }
 
+.sb-lang-btn,
 .sb-auth-btn {
   margin-left: 4px;
 }

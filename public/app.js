@@ -6,20 +6,339 @@
   const THEME_KEY = 'lid_blog_theme_v1';
   const STATE_KEY = 'lid_blog_ui_state_v1';
   const TITLE_KEY = 'lid_blog_site_title_v1';
+  const LANG_KEY = 'lid_blog_lang_v1';
   const DEFAULT_SIDEBAR_W = 206;
   const DEFAULT_LIST_W = 316;
 
   /* =====================================================================
-     1. CONSTANTS (ICON-FREE PURE TYPOGRAPHIC RETRO CRAFT)
+     1. I18N (EN DEFAULT, AUTO-DETECT BROWSER LANGUAGE) & CONSTANTS
      ===================================================================== */
-  const PLATFORMS = ['X', 'Bluesky', 'Dev.to', '知乎', '掘金', '小红书', '公众号'];
-  const SCOPE_LABELS = {
-    all: '',
-    published: '公开',
-    draft: '草稿',
-    synced: '已发',
-    unsynced: '未发'
+  const I18N = {
+    en: {
+      brandTitleTip: 'Back to all posts',
+      syncStatusTip: 'Sync status',
+      layoutAria: 'Layout',
+      layoutWorkbench: 'Workbench',
+      layoutFocus: 'Focus',
+      modeAria: 'Mode',
+      modeRead: 'Read',
+      modeEdit: 'Edit',
+      searchPlaceholder: 'Search posts, tags…',
+      clearSearchAria: 'Clear search',
+      newBtn: '+ New',
+      sidebarAria: 'Navigation',
+      importBtn: '+ Import .md',
+      splitLeftTip: 'Drag to resize sidebar (double-click to reset)',
+      listAria: 'Post list',
+      scopeAll: 'All',
+      scopePublished: 'Public',
+      scopeDraft: 'Draft',
+      scopeSynced: 'Synced',
+      scopeUnsynced: 'Unsynced',
+      splitMidTip: 'Drag to resize list (double-click to reset)',
+      copyBtn: 'Copy',
+      exportBtn: 'Export',
+      editBtn: 'Edit',
+      deleteBtn: 'Delete',
+      confirmDeleteBtn: 'Confirm Delete',
+      dateLabel: 'Date',
+      tagsLabel: 'Tags',
+      tagsPlaceholder: 'hardware, software',
+      imageBtn: 'Image',
+      imageBtnTip: 'Insert original images (paste or drag also works)',
+      doneBtn: 'Done',
+      titlePlaceholder: 'Post title',
+      bodyPlaceholder: 'Markdown body',
+      hintSelect: 'Select',
+      hintPreview: 'Preview',
+      hintEdit: 'Edit',
+      hintFocus: 'Focus',
+      hintSearch: 'Search',
+      themeAria: 'Theme switcher',
+      themeA: 'A Aero',
+      themeATip: '2007 Crystal Aero Glass',
+      themeB: 'B Aqua',
+      themeBTip: '2005 Classic Aqua Aluminum + LCD + Dark HUD',
+      themeC: 'C Platinum',
+      themeCTip: '1999 Classic Mac Platinum',
+      langToggleTip: 'Switch to 中文',
+      langBtnLabel: 'EN',
+      qlAria: 'Quick Look',
+      qlPrevTip: 'Previous (←)',
+      qlNextTip: 'Next (→)',
+      qlCloseTip: 'Close (Space / Esc)',
+      exportMdBtn: 'Export .md',
+      lbAria: 'Original image preview',
+      lbSave: 'Save Original',
+      closeBtn: 'Close',
+      loginAria: 'Admin sign in',
+      loginTitle: 'Admin Sign In',
+      loginDesc: 'Enter the admin password to edit posts, manage drafts, and sync images.',
+      loginPlaceholder: 'Admin password',
+      cancelBtn: 'Cancel',
+      signInBtn: 'Sign in',
+      signOutBtn: 'Sign out',
+      signedIn: 'Signed in',
+      signedOut: 'Signed out',
+      signInFailed: 'Sign in failed',
+      themeSwitched: 'Theme: {name}',
+      themeNameA: 'A · 2007 Crystal Aero',
+      themeNameB: 'B · 2005 Classic Aqua',
+      themeNameC: 'C · 1999 Platinum',
+      navOverview: 'Overview',
+      navAll: 'All Posts',
+      navPublic: 'Public',
+      navDraft: 'Drafts',
+      navTags: 'Tags',
+      navArchive: 'Archive',
+      navAbout: 'About',
+      groupDraft: 'Drafts',
+      groupPublic: 'Public',
+      badgeAbout: 'About',
+      badgeDraft: 'Draft',
+      badgePublic: 'Public',
+      noTags: 'No tags',
+      untitled: 'Untitled',
+      untitledDraft: 'Untitled Draft',
+      noBody: 'No content yet',
+      emptyList: 'No matching posts',
+      countAbout: 'About',
+      countPosts: '{shown} / {total}',
+      updatedAt: 'Updated {date}',
+      statusSaved: 'Saved',
+      statusSavedAt: 'Saved {time}',
+      statusUnsaved: 'Unsaved',
+      statusSaving: 'Saving…',
+      statusSyncing: 'Syncing…',
+      statusConflict: 'Conflict (click to reload)',
+      statusChanged: 'Changed externally (click to reload)',
+      statusSaveFailed: 'Save failed (cached locally)',
+      statusConnFailed: 'Connection failed',
+      statusDeletedAt: 'Deleted {time}',
+      toastConnFailed: 'Cannot reach server',
+      toastOtherDevice: 'Modified on another device',
+      toastDeleted: 'Deleted (moved to trash)',
+      toastDeleteFailed: 'Delete failed',
+      toastCopiedFull: 'Copied Markdown',
+      toastCopiedAndOpened: 'Copied and opened{note}',
+      toastExported: 'Exported .md',
+      toastCreatedFailed: 'Failed to create post',
+      toastPulledLatest: 'Reloaded latest files',
+      toastImported: 'Post imported',
+      toastImportFailed: 'Import failed',
+      toastLinkSaved: 'Link saved',
+      toastImgUnsupported: 'Only PNG, JPG, WebP, GIF, and AVIF images are supported',
+      toastImgUploadingOne: 'Uploading original image…',
+      toastImgUploadingMany: 'Uploading original {i}/{total}…',
+      toastImgUploadFailed: 'Image upload failed',
+      toastImgInserted: 'Inserted {n} original image(s)',
+      toastSyncingR2: 'Syncing {n} original image(s) to R2…',
+      toastSyncFailed: 'Image sync failed',
+      toastSyncedR2: 'Synced: {uploaded} uploaded, {skipped} skipped',
+      noteR2Uploaded: ' ({n} uploaded to R2)',
+      noteR2Ready: ' (images already on R2)',
+      noteLocalNoR2: ' ({n} local image(s), R2 not configured)',
+      imgAlt: '[Image]',
+      imgAltNamed: '[Image: {alt}]',
+      imgShort: '[img]',
+      imgShortNamed: '[img {alt}]',
+      syncedTo: 'Also on: ',
+      localImagesCount: '{n} local image(s)',
+      syncImagesBtn: 'Sync images ({n})',
+      shareLabel: 'Share',
+      recordLink: 'Add link',
+      collapse: 'Collapse',
+      removeTip: 'Remove',
+      platformPlaceholder: 'Platform',
+      addBtn: 'Add',
+      platZhihu: 'Zhihu',
+      platJuejin: 'Juejin',
+      platXiaohongshu: 'Xiaohongshu',
+      platWechat: 'WeChat'
+    },
+    zh: {
+      brandTitleTip: '回到全部条目',
+      syncStatusTip: '同步状态',
+      layoutAria: '布局',
+      layoutWorkbench: '工作台',
+      layoutFocus: '专注',
+      modeAria: '模式',
+      modeRead: '阅读',
+      modeEdit: '编辑',
+      searchPlaceholder: '搜索文章、标签…',
+      clearSearchAria: '清除搜索',
+      newBtn: '+ 新建',
+      sidebarAria: '分类导航',
+      importBtn: '+ 导入 .md',
+      splitLeftTip: '拖动调整侧栏宽度（双击重置）',
+      listAria: '文章列表',
+      scopeAll: '全部',
+      scopePublished: '公开',
+      scopeDraft: '草稿',
+      scopeSynced: '已发',
+      scopeUnsynced: '未发',
+      splitMidTip: '拖动调整列表宽度（双击重置）',
+      copyBtn: '复制',
+      exportBtn: '导出',
+      editBtn: '编辑',
+      deleteBtn: '删除',
+      confirmDeleteBtn: '确认删除',
+      dateLabel: '日期',
+      tagsLabel: '标签',
+      tagsPlaceholder: '硬件, 软件',
+      imageBtn: '插图',
+      imageBtnTip: '插入原图（也支持直接粘贴或拖拽）',
+      doneBtn: '完成',
+      titlePlaceholder: '文章标题',
+      bodyPlaceholder: 'Markdown 正文',
+      hintSelect: '选择',
+      hintPreview: '预览',
+      hintEdit: '编辑',
+      hintFocus: '专注',
+      hintSearch: '搜索',
+      themeAria: '视觉方向切换',
+      themeA: 'A 水晶 Aero',
+      themeATip: '方向 A：2007 清透水晶 Aero 玻璃',
+      themeB: 'B 经典 Aqua',
+      themeBTip: '方向 B：2005 经典 Aqua 银铝 + LCD + 暗色 HUD',
+      themeC: 'C 铂金浮雕',
+      themeCTip: '方向 C：1999 复古铂金 3D 浮雕',
+      langToggleTip: '切换到 English',
+      langBtnLabel: '中',
+      qlAria: '快速预览',
+      qlPrevTip: '上一篇 (←)',
+      qlNextTip: '下一篇 (→)',
+      qlCloseTip: '关闭 (Space / Esc)',
+      exportMdBtn: '导出 .md',
+      lbAria: '原图预览',
+      lbSave: '保存原图',
+      closeBtn: '关闭',
+      loginAria: '管理员登录',
+      loginTitle: '管理员登录',
+      loginDesc: '输入管理员密码以编辑文章、管理草稿与同步原图。',
+      loginPlaceholder: '管理员密码',
+      cancelBtn: '取消',
+      signInBtn: '登录',
+      signOutBtn: '退出',
+      signedIn: '已登录',
+      signedOut: '已退出登录',
+      signInFailed: '登录失败',
+      themeSwitched: '已切换：{name}',
+      themeNameA: '方向 A · 2007 水晶 Aero',
+      themeNameB: '方向 B · 2005 经典 Aqua',
+      themeNameC: '方向 C · 1999 铂金浮雕',
+      navOverview: '总览',
+      navAll: '全部条目',
+      navPublic: '公开',
+      navDraft: '草稿',
+      navTags: '标签',
+      navArchive: '档案',
+      navAbout: '关于我',
+      groupDraft: '草稿',
+      groupPublic: '公开',
+      badgeAbout: '关于',
+      badgeDraft: '草稿',
+      badgePublic: '公开',
+      noTags: '无标签',
+      untitled: '未命名',
+      untitledDraft: '未命名草稿',
+      noBody: '暂无正文',
+      emptyList: '没有匹配的文章',
+      countAbout: '关于',
+      countPosts: '{shown} / {total} 篇',
+      updatedAt: '更新于 {date}',
+      statusSaved: '已保存',
+      statusSavedAt: '已保存 {time}',
+      statusUnsaved: '未保存',
+      statusSaving: '保存中…',
+      statusSyncing: '正在同步…',
+      statusConflict: '文件有冲突（点击拉取最新）',
+      statusChanged: '文件已变更（点击拉取最新）',
+      statusSaveFailed: '保存失败（本地已暂存）',
+      statusConnFailed: '连接失败',
+      statusDeletedAt: '已删除 {time}',
+      toastConnFailed: '无法连接服务',
+      toastOtherDevice: '其他设备已修改该文件',
+      toastDeleted: '已删除（移至回收目录）',
+      toastDeleteFailed: '删除失败',
+      toastCopiedFull: '已复制全文',
+      toastCopiedAndOpened: '已复制并打开{note}',
+      toastExported: '已导出 .md',
+      toastCreatedFailed: '新建失败',
+      toastPulledLatest: '已拉取最新文件',
+      toastImported: '已导入文章',
+      toastImportFailed: '导入失败',
+      toastLinkSaved: '已记录外链',
+      toastImgUnsupported: '仅支持 PNG、JPG、WebP、GIF、AVIF 原图',
+      toastImgUploadingOne: '上传原图中…',
+      toastImgUploadingMany: '上传原图 {i}/{total}…',
+      toastImgUploadFailed: '原图上传失败',
+      toastImgInserted: '已插入 {n} 张原图',
+      toastSyncingR2: '正在同步 {n} 张原图到 R2…',
+      toastSyncFailed: '原图同步失败',
+      toastSyncedR2: '已同步：新传 {uploaded}，跳过 {skipped}',
+      noteR2Uploaded: '（已上传 {n} 张原图）',
+      noteR2Ready: '（原图已在 R2）',
+      noteLocalNoR2: '（含 {n} 张本地图，未配置 R2）',
+      imgAlt: '[图片]',
+      imgAltNamed: '[图片：{alt}]',
+      imgShort: '[图]',
+      imgShortNamed: '[图 {alt}]',
+      syncedTo: '同步：',
+      localImagesCount: '{n} 张本地图',
+      syncImagesBtn: '同步原图 ({n})',
+      shareLabel: '分发',
+      recordLink: '记录外链',
+      collapse: '收起',
+      removeTip: '移除',
+      platformPlaceholder: '平台名',
+      addBtn: '添加',
+      platZhihu: '知乎',
+      platJuejin: '掘金',
+      platXiaohongshu: '小红书',
+      platWechat: '公众号'
+    }
   };
+
+  function detectInitialLang() {
+    if (window.__LID_LANG__ === 'en' || window.__LID_LANG__ === 'zh') return window.__LID_LANG__;
+    try {
+      const saved = localStorage.getItem(LANG_KEY);
+      if (saved === 'en' || saved === 'zh') return saved;
+    } catch {}
+    const langs = navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || 'en'];
+    return String(langs[0] || '').toLowerCase().startsWith('zh') ? 'zh' : 'en';
+  }
+
+  let currentLang = detectInitialLang();
+
+  function t(key, vars) {
+    const dict = I18N[currentLang] || I18N.en;
+    let str = dict[key] !== undefined ? dict[key] : (I18N.en[key] !== undefined ? I18N.en[key] : key);
+    if (vars) {
+      for (const [k, v] of Object.entries(vars)) {
+        str = str.replaceAll(`{${k}}`, String(v));
+      }
+    }
+    return str;
+  }
+
+  const PLATFORMS = ['X', 'Bluesky', 'Dev.to', 'Zhihu', 'Juejin', 'Xiaohongshu', 'WeChat'];
+  function platformLabel(plat) {
+    if (plat === 'Zhihu') return t('platZhihu');
+    if (plat === 'Juejin') return t('platJuejin');
+    if (plat === 'Xiaohongshu') return t('platXiaohongshu');
+    if (plat === 'WeChat') return t('platWechat');
+    return plat;
+  }
+
+  function scopeLabel(scope) {
+    if (scope === 'published') return t('scopePublished');
+    if (scope === 'draft') return t('scopeDraft');
+    if (scope === 'synced') return t('scopeSynced');
+    if (scope === 'unsynced') return t('scopeUnsynced');
+    return '';
+  }
 
   /* =====================================================================
      2. STATE & DOM REFS
@@ -28,7 +347,7 @@
   let aboutPost = {
     id: '__about__',
     isAbout: true,
-    title: '关于',
+    title: 'About',
     date: '',
     tags: [],
     draft: false,
@@ -107,6 +426,7 @@
   const elLbDownload = document.getElementById('lb-download');
   const elLbClose = document.getElementById('lb-close');
   const elBrandTitle = document.getElementById('brand-title');
+  const elLangBtn = document.getElementById('lang-btn');
   const elAuthBtn = document.getElementById('auth-btn');
   const elLoginBackdrop = document.getElementById('login-backdrop');
   const elLoginPanel = document.getElementById('login-panel');
@@ -202,7 +522,7 @@
     }
     document.documentElement.dataset.theme = next;
     try { localStorage.setItem(THEME_KEY, next); } catch {}
-    document.querySelectorAll('.theme-opt').forEach(btn => {
+    document.querySelectorAll('[data-theme-pick]').forEach(btn => {
       btn.classList.toggle('active', btn.dataset.themePick === next);
     });
     requestAnimationFrame(() => {
@@ -211,15 +531,52 @@
       syncChrome(true);
     });
     if (!silent) {
-      const names = { a: '方向 A · 2007 水晶 Aero', b: '方向 B · 2005 经典 Aqua', c: '方向 C · 1999 铂金浮雕' };
-      showToast(`已切换：${names[next]}`);
+      const names = { a: t('themeNameA'), b: t('themeNameB'), c: t('themeNameC') };
+      showToast(t('themeSwitched', { name: names[next] }));
     }
   }
 
-  document.querySelectorAll('.theme-opt').forEach(btn => {
+  document.querySelectorAll('[data-theme-pick]').forEach(btn => {
     btn.addEventListener('click', () => applyTheme(btn.dataset.themePick, false));
   });
 
+  function applyI18n() {
+    document.documentElement.lang = currentLang === 'zh' ? 'zh-CN' : 'en';
+    document.querySelectorAll('[data-i18n]').forEach(el => {
+      el.textContent = t(el.dataset.i18n);
+    });
+    document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
+      el.placeholder = t(el.dataset.i18nPlaceholder);
+    });
+    document.querySelectorAll('[data-i18n-title]').forEach(el => {
+      el.title = t(el.dataset.i18nTitle);
+    });
+    document.querySelectorAll('[data-i18n-aria-label]').forEach(el => {
+      el.setAttribute('aria-label', t(el.dataset.i18nAriaLabel));
+    });
+    if (elLangBtn) elLangBtn.textContent = t('langBtnLabel');
+    if (elAuthBtn && appConfig.authRequired) {
+      elAuthBtn.textContent = appConfig.isAdmin ? t('signOutBtn') : t('signInBtn');
+    }
+    if (elTbStatusText && elTbStatus && !elTbStatus.classList.contains('is-saving') && !elTbStatus.classList.contains('is-error')) {
+      elTbStatusText.textContent = t('statusSaved');
+    }
+  }
+
+  if (elLangBtn) {
+    elLangBtn.addEventListener('click', () => {
+      currentLang = currentLang === 'zh' ? 'en' : 'zh';
+      try { localStorage.setItem(LANG_KEY, currentLang); } catch {}
+      applyI18n();
+      renderAll(true);
+      if (state.qlOpen && state.qlId) {
+        const post = getPostById(state.qlId);
+        if (post) populateQuickLook(post);
+      }
+    });
+  }
+
+  applyI18n();
   applyTheme(loadSavedTheme(), true);
 
   function updateReadProgress() {
@@ -428,11 +785,11 @@
       .map(l => l.trim())
       .filter(l => l && !l.startsWith('#') && !l.startsWith('>') && !/^[-*]\s+/.test(l))
       .join(' ')
-      .replace(/!\[([^\]]*)\]\([^)\s]+\)/g, (_, alt) => (alt ? `[图 ${alt}]` : '[图]'))
+      .replace(/!\[([^\]]*)\]\([^)\s]+\)/g, (_, alt) => (alt ? t('imgShortNamed', { alt }) : t('imgShort')))
       .replace(/\*\*([^*]+)\*\*/g, '$1')
       .replace(/`([^`]+)`/g, '$1')
       .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '$1');
-    return cleaned || '暂无正文';
+    return cleaned || t('noBody');
   }
 
   function readDirtyMap() {
@@ -498,7 +855,7 @@
 
   function serializeMarkdown(post) {
     const lines = ['---'];
-    lines.push(`title: ${quoteYAML(post.title || '未命名')}`);
+    lines.push(`title: ${quoteYAML(post.title || 'Untitled')}`);
     lines.push(`date: ${post.date || todayISO()}`);
     lines.push(`tags: [${(post.tags || []).map(quoteYAML).join(', ')}]`);
     lines.push(`draft: ${post.draft ? 'true' : 'false'}`);
@@ -627,7 +984,7 @@
   function stripMarkdownToPlain(post) {
     const plainBody = (post.body || '')
       .replace(/```[\s\S]*?```/g, m => m.replace(/```[^\n]*\n?|\n?```/g, ''))
-      .replace(/!\[([^\]]*)\]\([^)\s]+\)/g, (_, alt) => (alt ? `[图片：${alt}]` : '[图片]'))
+      .replace(/!\[([^\]]*)\]\([^)\s]+\)/g, (_, alt) => (alt ? t('imgAltNamed', { alt }) : t('imgAlt')))
       .replace(/^#{1,6}\s+/gm, '')
       .replace(/^>\s+/gm, '')
       .replace(/\*\*([^*]+)\*\*/g, '$1')
@@ -653,13 +1010,13 @@
     if (!mediaConfig.r2Configured) {
       return { ok: false, unconfigured: true, count: localUrls.length, map: {} };
     }
-    showToast(`正在同步 ${localUrls.length} 张原图到 R2…`);
+    showToast(t('toastSyncingR2', { n: localUrls.length }));
     const { ok, data } = await apiFetch('/api/media/sync', {
       method: 'POST',
       body: JSON.stringify({ files: localUrls })
     });
     if (!ok) {
-      showToast(data.error || '原图同步失败');
+      showToast(data.error || t('toastSyncFailed'));
       return { ok: false, error: data.error, map: {} };
     }
     return { ok: true, ...data };
@@ -739,7 +1096,7 @@
     if (elAuthBtn) {
       if (appConfig.authRequired) {
         elAuthBtn.style.display = 'inline-flex';
-        elAuthBtn.textContent = appConfig.isAdmin ? '退出' : '登录';
+        elAuthBtn.textContent = appConfig.isAdmin ? t('signOutBtn') : t('signInBtn');
       } else {
         elAuthBtn.style.display = 'none';
       }
@@ -770,7 +1127,7 @@
         mediaConfig.publicUrl = null;
         applyAuthChrome();
         await loadAllFromServer({ preserveActive: true });
-        showToast('已退出登录');
+        showToast(t('signedOut'));
       } else if (appConfig.authMode === 'cf') {
         window.location.href = '/api/auth/cf';
       } else {
@@ -794,7 +1151,7 @@
       body: JSON.stringify({ password })
     });
     if (!ok) {
-      elLoginError.textContent = data.error || '登录失败';
+      elLoginError.textContent = data.error || t('signInFailed');
       elLoginPassword.select();
       return;
     }
@@ -802,7 +1159,7 @@
     closeLoginModal();
     applyAuthChrome();
     await Promise.all([loadAllFromServer({ preserveActive: true }), loadMediaConfig()]);
-    showToast('已登录');
+    showToast(t('signedIn'));
   });
 
   async function loadAllFromServer({ preserveActive = true } = {}) {
@@ -861,9 +1218,9 @@
         if (!getAllTags().includes(wantedTag)) state.nav = 'all';
       }
 
-      if (conflictIds.size) setStatus('文件有冲突（点击拉取最新）', 'error');
-      else if (restored) setStatus('正在同步…', 'saving');
-      else setStatus('已保存', '');
+      if (conflictIds.size) setStatus(t('statusConflict'), 'error');
+      else if (restored) setStatus(t('statusSyncing'), 'saving');
+      else setStatus(t('statusSaved'), '');
 
       renderAll(true);
       document.documentElement.classList.remove('boot-focus');
@@ -886,21 +1243,21 @@
         });
       }
     } catch {
-      setStatus('连接失败', 'error');
-      showToast('无法连接服务');
+      setStatus(t('statusConnFailed'), 'error');
+      showToast(t('toastConnFailed'));
     }
   }
 
   function scheduleSave(id, delay = 450) {
     if (!id) return;
     if (conflictIds.has(id)) {
-      setStatus('文件已变更（点击拉取最新）', 'error');
+      setStatus(t('statusChanged'), 'error');
       return;
     }
     const post = getPostById(id);
     if (!post) return;
     writeDirty(post);
-    setStatus('未保存', 'saving');
+    setStatus(t('statusUnsaved'), 'saving');
     if (saveTimers.has(id)) clearTimeout(saveTimers.get(id));
     saveTimers.set(id, setTimeout(() => {
       saveTimers.delete(id);
@@ -932,7 +1289,7 @@
     const endpoint = isAbout ? '/api/about' : `/api/posts/${encodeURIComponent(id)}`;
 
     inFlight.set(id, true);
-    setStatus('保存中…', 'saving');
+    setStatus(t('statusSaving'), 'saving');
 
     try {
       const { ok, status, data } = await apiFetch(endpoint, {
@@ -943,13 +1300,13 @@
 
       if (status === 409) {
         conflictIds.add(id);
-        setStatus('文件已变更（点击拉取最新）', 'error');
-        showToast('其他设备已修改该文件');
+        setStatus(t('statusChanged'), 'error');
+        showToast(t('toastOtherDevice'));
         return false;
       }
 
       if (!ok) {
-        setStatus('保存失败（本地已暂存）', 'error');
+        setStatus(t('statusSaveFailed'), 'error');
         return false;
       }
 
@@ -965,14 +1322,14 @@
       });
       if (latestJSON === snapshotJSON) {
         clearDirty(id);
-        setStatus(`已保存 ${formatTime()}`, '');
+        setStatus(t('statusSavedAt', { time: formatTime() }), '');
       } else {
         writeDirty(post);
         scheduleSave(id, 200);
       }
       return true;
     } catch {
-      setStatus('保存失败（本地已暂存）', 'error');
+      setStatus(t('statusSaveFailed'), 'error');
       return false;
     } finally {
       inFlight.delete(id);
@@ -996,7 +1353,7 @@
     try {
       const { ok, data } = await apiFetch(`/api/posts/${encodeURIComponent(id)}`, { method: 'DELETE' });
       if (!ok) {
-        showToast(data.error || '删除失败');
+        showToast(data.error || t('toastDeleteFailed'));
         return;
       }
       clearDirty(id);
@@ -1018,11 +1375,11 @@
           ? remaining[Math.min(Math.max(0, idx), remaining.length - 1)].id
           : (posts[0] ? posts[0].id : '__about__');
       }
-      setStatus(`已删除 ${formatTime()}`, '');
+      setStatus(t('statusDeletedAt', { time: formatTime() }), '');
       renderAll(false);
-      showToast('已删除（移至回收目录）');
+      showToast(t('toastDeleted'));
     } catch {
-      showToast('删除失败');
+      showToast(t('toastDeleteFailed'));
     }
   }
 
@@ -1030,10 +1387,9 @@
      7. FILTERING & SLIDING INDICATORS
      ===================================================================== */
   function getAllTags() {
-    const preferred = ['硬件', '软件', '随笔'];
-    const set = new Set(preferred);
-    posts.forEach(p => (p.tags || []).forEach(t => set.add(t)));
-    return Array.from(set);
+    const set = new Set();
+    posts.forEach(p => (p.tags || []).forEach(tag => set.add(tag)));
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
   }
 
   function matchesNav(p, navKey) {
@@ -1160,41 +1516,41 @@
     const draftCount = posts.filter(p => p.draft).length;
 
     let html = `
-      <div class="nav-group-label">总览</div>
+      <div class="nav-group-label">${t('navOverview')}</div>
       <button class="nav-item ${state.nav === 'all' ? 'active' : ''}" data-nav="all" type="button">
-        <span class="nav-label">全部条目</span>
+        <span class="nav-label">${t('navAll')}</span>
         <span class="nav-badge">${posts.length}</span>
       </button>
     `;
     if (canEdit()) {
       html += `
       <button class="nav-item ${state.nav === 'published' ? 'active' : ''}" data-nav="published" type="button">
-        <span class="nav-label">公开</span>
+        <span class="nav-label">${t('navPublic')}</span>
         <span class="nav-badge">${pubCount}</span>
       </button>
       <button class="nav-item ${state.nav === 'draft' ? 'active' : ''}" data-nav="draft" type="button">
-        <span class="nav-label">草稿</span>
+        <span class="nav-label">${t('navDraft')}</span>
         <span class="nav-badge">${draftCount}</span>
       </button>
       `;
     }
-    html += `<div class="nav-group-label">标签</div>`;
+    html += `<div class="nav-group-label">${t('navTags')}</div>`;
 
-    tags.forEach(t => {
-      const count = posts.filter(p => (p.tags || []).includes(t)).length;
-      const key = 'tag:' + t;
+    tags.forEach(tag => {
+      const count = posts.filter(p => (p.tags || []).includes(tag)).length;
+      const key = 'tag:' + tag;
       html += `
         <button class="nav-item ${state.nav === key ? 'active' : ''}" data-nav="${escapeHTML(key)}" type="button">
-          <span class="nav-label"><span class="nav-hash">#</span>${escapeHTML(t)}</span>
+          <span class="nav-label"><span class="nav-hash">#</span>${escapeHTML(tag)}</span>
           <span class="nav-badge">${count}</span>
         </button>
       `;
     });
 
     html += `
-      <div class="nav-group-label">档案</div>
+      <div class="nav-group-label">${t('navArchive')}</div>
       <button class="nav-item ${state.nav === 'about' ? 'active' : ''}" data-nav="about" type="button">
-        <span class="nav-label">关于我</span>
+        <span class="nav-label">${t('navAbout')}</span>
       </button>
     `;
 
@@ -1225,7 +1581,7 @@
     row.dataset.id = p.id;
 
     const statusHTML = !p.isAbout && p.draft
-      ? '<span class="status-dot" title="草稿"></span>'
+      ? `<span class="status-dot" title="${t('badgeDraft')}"></span>`
       : '';
 
     const shortDate = (p.date || '').slice(5) || p.date || '';
@@ -1233,7 +1589,7 @@
     row.innerHTML = `
       <div class="post-row-top">
         <span class="status-slot">${statusHTML}</span>
-        <div class="post-row-title">${escapeHTML(p.title || '未命名')}</div>
+        <div class="post-row-title">${escapeHTML(p.title || t('untitled'))}</div>
         <span class="post-row-right">
           <span class="post-row-date">${escapeHTML(shortDate)}</span>
         </span>
@@ -1265,18 +1621,19 @@
     }
 
     const navBtn = elSidebarItems.querySelector(`.nav-item[data-nav="${CSS.escape(state.nav)}"] .nav-label`);
-    const navName = navBtn ? navBtn.textContent : '全部条目';
-    const scopeName = SCOPE_LABELS[state.scope] ? ` · ${SCOPE_LABELS[state.scope]}` : '';
+    const navName = navBtn ? navBtn.textContent : t('navAll');
+    const scLabel = scopeLabel(state.scope);
+    const scopeName = scLabel ? ` · ${scLabel}` : '';
     const tagName = state.tag ? ` · #${state.tag}` : '';
-    elSbCount.textContent = state.nav === 'about' ? '关于' : `${list.length} / ${posts.length} 篇`;
+    elSbCount.textContent = state.nav === 'about' ? t('countAbout') : t('countPosts', { shown: list.length, total: posts.length });
     elSbFilter.textContent = state.nav === 'about' ? 'content/about.md' : `${navName}${scopeName}${tagName}`;
     const latest = posts.reduce((m, p) => (p.date > m ? p.date : m), '');
-    if (elSbUpdated) elSbUpdated.textContent = latest ? `更新于 ${latest}` : '';
+    if (elSbUpdated) elSbUpdated.textContent = latest ? t('updatedAt', { date: latest }) : '';
 
     elPostListItems.innerHTML = '';
 
     if (!list.length) {
-      elPostListItems.innerHTML = `<div class="list-empty">没有匹配的文章</div>`;
+      elPostListItems.innerHTML = `<div class="list-empty">${t('emptyList')}</div>`;
       if (elListPill) elListPill.style.opacity = '0';
       return;
     }
@@ -1293,7 +1650,7 @@
     if (drafts.length) {
       const gh = document.createElement('div');
       gh.className = 'group-header';
-      gh.innerHTML = `<span class="group-title"><span class="group-dot is-draft"></span>草稿</span><span class="group-count">${drafts.length}</span>`;
+      gh.innerHTML = `<span class="group-title"><span class="group-dot is-draft"></span>${t('groupDraft')}</span><span class="group-count">${drafts.length}</span>`;
       elPostListItems.appendChild(gh);
       drafts.forEach((p, idx) => elPostListItems.appendChild(buildRowElement(p, idx % 2 === 1)));
     }
@@ -1301,7 +1658,7 @@
     if (pubs.length) {
       const gh = document.createElement('div');
       gh.className = 'group-header';
-      gh.innerHTML = `<span class="group-title"><span class="group-dot"></span>公开</span><span class="group-count">${pubs.length}</span>`;
+      gh.innerHTML = `<span class="group-title"><span class="group-dot"></span>${t('groupPublic')}</span><span class="group-count">${pubs.length}</span>`;
       elPostListItems.appendChild(gh);
       pubs.forEach((p, idx) => elPostListItems.appendChild(buildRowElement(p, idx % 2 === 1)));
     }
@@ -1328,7 +1685,7 @@
       elPsFile.textContent = fileName;
       elArtDelBtn.style.display = post.isAbout ? 'none' : 'inline-flex';
       const armed = state.armedDeleteId === post.id;
-      elArtDelBtn.textContent = armed ? '确认删除' : '删除';
+      elArtDelBtn.textContent = armed ? t('confirmDeleteBtn') : t('deleteBtn');
       elArtDelBtn.classList.toggle('armed', armed);
     } else {
       const isAbout = !!post.isAbout;
@@ -1336,7 +1693,7 @@
       edDraftBtn.style.display = isAbout ? 'none' : 'inline-flex';
       edDelBtn.style.display = isAbout ? 'none' : 'inline-flex';
       const armed = state.armedDeleteId === post.id;
-      edDelBtn.textContent = armed ? '确认删除' : '删除';
+      edDelBtn.textContent = armed ? t('confirmDeleteBtn') : t('deleteBtn');
       edDelBtn.classList.toggle('armed', armed);
     }
   }
@@ -1348,14 +1705,14 @@
     let mediaMap = {};
     let syncedNote = '';
 
-    if (localUrls.length && ['Dev.to', '知乎', '掘金', '公众号'].includes(platform)) {
+    if (localUrls.length && ['Dev.to', 'Zhihu', 'Juejin', 'WeChat'].includes(platform)) {
       if (mediaConfig.r2Configured) {
         const res = await syncPostMedia(post);
         if (!res.ok) return;
         mediaMap = res.map || {};
-        syncedNote = res.uploaded ? `（已上传 ${res.uploaded} 张原图）` : '（原图已在 R2）';
+        syncedNote = res.uploaded ? t('noteR2Uploaded', { n: res.uploaded }) : t('noteR2Ready');
       } else {
-        syncedNote = `（含 ${localUrls.length} 张本地图，未配置 R2）`;
+        syncedNote = t('noteLocalNoR2', { n: localUrls.length });
       }
     }
 
@@ -1378,20 +1735,20 @@
       const url = `https://dev.to/new?prefill=${encodeURIComponent(prefill)}`;
       copyToClipboard(prefill);
       window.open(url, '_blank', 'noopener');
-    } else if (platform === '知乎') {
+    } else if (platform === 'Zhihu') {
       copyRichToClipboard(richHtml, mappedBody);
       window.open('https://zhuanlan.zhihu.com/write', '_blank', 'noopener');
-    } else if (platform === '掘金') {
+    } else if (platform === 'Juejin') {
       copyRichToClipboard(richHtml, fullMd);
       window.open('https://juejin.cn/editor/drafts/new', '_blank', 'noopener');
-    } else if (platform === '小红书') {
+    } else if (platform === 'Xiaohongshu') {
       copyToClipboard(plain);
       window.open('https://creator.xiaohongshu.com/publish/publish', '_blank', 'noopener');
-    } else if (platform === '公众号') {
+    } else if (platform === 'WeChat') {
       copyRichToClipboard(richHtml, fullMd);
       window.open('https://mp.weixin.qq.com/', '_blank', 'noopener');
     }
-    showToast(`已复制并打开${syncedNote}`);
+    showToast(t('toastCopiedAndOpened', { note: syncedNote }));
   }
 
   function renderPaper(animate = false) {
@@ -1410,51 +1767,51 @@
 
     const tagsHTML = (post.tags || []).map(t => `<span class="pill" data-meta-tag="${escapeHTML(t)}">${escapeHTML(t)}</span>`).join('');
     const statusPill = post.draft
-      ? '<span class="pill pill-draft">草稿</span>'
-      : '<span class="pill pill-pub">公开</span>';
+      ? `<span class="pill pill-draft">${t('badgeDraft')}</span>`
+      : `<span class="pill pill-pub">${t('badgePublic')}</span>`;
 
     const linkEntries = Object.entries(post.links || {}).filter(([k, v]) => k && v);
     const synHTML = linkEntries.length
-      ? `<span class="article-syn">同步：${linkEntries.map(([k, v]) => `<a href="${escapeHTML(v)}" target="_blank" rel="noopener">${escapeHTML(k)}</a>`).join(' · ')}</span>`
+      ? `<span class="article-syn">${t('syncedTo')}${linkEntries.map(([k, v]) => `<a href="${escapeHTML(v)}" target="_blank" rel="noopener">${escapeHTML(k)}</a>`).join(' · ')}</span>`
       : '';
 
     const localImageUrls = extractLocalMediaUrls(post.body);
     const r2SyncBtnHTML = localImageUrls.length
       ? (mediaConfig.r2Configured
-          ? `<button class="bevel-btn" type="button" id="dist-sync-r2-btn">同步原图 (${localImageUrls.length})</button>`
-          : `<span class="dist-media-note">${localImageUrls.length} 张本地图</span>`)
+          ? `<button class="bevel-btn" type="button" id="dist-sync-r2-btn">${t('syncImagesBtn', { n: localImageUrls.length })}</button>`
+          : `<span class="dist-media-note">${t('localImagesCount', { n: localImageUrls.length })}</span>`)
       : '';
 
     const distHTML = (post.isAbout || !canEdit()) ? '' : `
       <section class="dist-strip">
         <div class="dist-bar">
-          <span class="dist-label">分发</span>
-          ${PLATFORMS.map(p => `<button class="dist-plat-link" type="button" data-plat="${p}">${p}</button>`).join('')}
+          <span class="dist-label">${t('shareLabel')}</span>
+          ${PLATFORMS.map(p => `<button class="dist-plat-link" type="button" data-plat="${p}">${platformLabel(p)}</button>`).join('')}
           ${r2SyncBtnHTML}
-          <button class="bevel-btn dist-toggle-btn" type="button" id="dist-toggle-btn">${state.linkFormOpen ? '收起' : '记录外链'}</button>
+          <button class="bevel-btn dist-toggle-btn" type="button" id="dist-toggle-btn">${state.linkFormOpen ? t('collapse') : t('recordLink')}</button>
         </div>
         ${linkEntries.length ? `
           <div class="links-record-list">
             ${linkEntries.map(([k, v]) => `
               <span class="saved-link-chip">
                 <a href="${escapeHTML(v)}" target="_blank" rel="noopener">${escapeHTML(k)}</a>
-                <button class="chip-del" type="button" data-del-link="${escapeHTML(k)}" title="移除">×</button>
+                <button class="chip-del" type="button" data-del-link="${escapeHTML(k)}" title="${t('removeTip')}">×</button>
               </span>
             `).join('')}
           </div>
         ` : ''}
         ${state.linkFormOpen ? `
           <form class="add-link-form" id="add-link-form">
-            <input class="leopard-input" id="link-plat" type="text" placeholder="平台名" style="width:96px" required />
+            <input class="leopard-input" id="link-plat" type="text" placeholder="${t('platformPlaceholder')}" style="width:96px" required />
             <input class="leopard-input" id="link-url" type="url" placeholder="https://..." style="flex:1" required />
-            <button class="bevel-btn" type="submit">添加</button>
+            <button class="bevel-btn" type="submit">${t('addBtn')}</button>
           </form>
         ` : ''}
       </section>
     `;
 
     elArticle.innerHTML = `
-      <h1 class="article-title">${escapeHTML(post.title || '未命名')}</h1>
+      <h1 class="article-title">${escapeHTML(post.title || t('untitled'))}</h1>
       <div class="article-meta">
         <span class="article-date">${escapeHTML(post.date || '')}</span>
         ${statusPill}
@@ -1501,7 +1858,7 @@
       syncR2Btn.addEventListener('click', async () => {
         const res = await syncPostMedia(post);
         if (res.ok) {
-          showToast(`已同步：新传 ${res.uploaded}，跳过 ${res.skipped}`);
+          showToast(t('toastSyncedR2', { uploaded: res.uploaded, skipped: res.skipped }));
         }
       });
     }
@@ -1537,7 +1894,7 @@
         renderPostList(false, true);
         writeDirty(post);
         const ok = await persistPost(post.id);
-        if (ok) showToast('已记录外链');
+        if (ok) showToast(t('toastLinkSaved'));
       });
     }
   }
@@ -1559,7 +1916,7 @@
     edDate.value = post.date || todayISO();
     edTags.value = (post.tags || []).join(', ');
     edBody.value = post.body || '';
-    edDraftBtn.textContent = post.draft ? '草稿' : '公开';
+    edDraftBtn.textContent = post.draft ? t('badgeDraft') : t('badgePublic');
     edDraftBtn.classList.toggle('is-draft', !!post.draft);
     syncPaperToolbar(post);
   }
@@ -1613,7 +1970,7 @@
     const allowed = ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/avif'];
     const valid = files.filter(f => allowed.includes(f.type) || /\.(png|jpe?g|webp|gif|avif)$/i.test(f.name || ''));
     if (!valid.length) {
-      showToast('仅支持 PNG、JPG、WebP、GIF、AVIF 原图');
+      showToast(t('toastImgUnsupported'));
       return;
     }
 
@@ -1623,7 +1980,7 @@
     try {
       for (let i = 0; i < valid.length; i++) {
         const file = valid[i];
-        showToast(valid.length > 1 ? `上传原图 ${i + 1}/${valid.length}…` : '上传原图中…');
+        showToast(valid.length > 1 ? t('toastImgUploadingMany', { i: i + 1, total: valid.length }) : t('toastImgUploadingOne'));
         const res = await fetch('/api/media', {
           method: 'POST',
           headers: { 'Content-Type': file.type || 'application/octet-stream' },
@@ -1632,7 +1989,7 @@
         let data = {};
         try { data = await res.json(); } catch {}
         if (!res.ok) {
-          showToast(data.error || '原图上传失败');
+          showToast(data.error || t('toastImgUploadFailed'));
           break;
         }
         const alt = cleanAltFromFile(file);
@@ -1640,10 +1997,10 @@
       }
       if (snippets.length) {
         insertMarkdownBlockAtCursor(snippets);
-        showToast(`已插入 ${snippets.length} 张原图`);
+        showToast(t('toastImgInserted', { n: snippets.length }));
       }
     } catch {
-      showToast('原图上传失败');
+      showToast(t('toastImgUploadFailed'));
     } finally {
       uploadingImages = false;
       if (elEdImgBtn) elEdImgBtn.disabled = false;
@@ -1732,7 +2089,7 @@
 
   document.getElementById('art-copy-btn').addEventListener('click', () => {
     copyToClipboard(serializeMarkdown(getActivePost()));
-    showToast('已复制全文');
+    showToast(t('toastCopiedFull'));
   });
 
   document.getElementById('art-export-btn').addEventListener('click', () => exportPost());
@@ -1770,15 +2127,15 @@
   function populateQuickLook(post) {
     const list = getFilteredPosts();
     const idx = list.findIndex(p => p.id === post.id);
-    document.getElementById('ql-title').textContent = post.title || '未命名';
+    document.getElementById('ql-title').textContent = post.title || t('untitled');
     const badge = document.getElementById('ql-status-badge');
-    badge.textContent = post.isAbout ? '关于' : (post.draft ? '草稿' : '公开');
+    badge.textContent = post.isAbout ? t('badgeAbout') : (post.draft ? t('badgeDraft') : t('badgePublic'));
     badge.classList.toggle('is-draft', !!post.draft);
 
-    const tagsText = (post.tags || []).length ? post.tags.join(', ') : '无标签';
+    const tagsText = (post.tags || []).length ? post.tags.join(', ') : t('noTags');
     document.getElementById('ql-meta').textContent = post.isAbout
       ? `${post.date || ''}  ·  content/about.md`
-      : `${post.date || ''}  ·  ${post.draft ? '草稿' : '公开'}  ·  ${tagsText}`;
+      : `${post.date || ''}  ·  ${post.draft ? t('badgeDraft') : t('badgePublic')}  ·  ${tagsText}`;
     document.getElementById('ql-text').innerHTML = renderMarkdown(post.body);
     document.getElementById('ql-text').querySelectorAll('.md-img, .md-img-inline').forEach(img => {
       img.addEventListener('click', () => openLightbox(img.getAttribute('src'), img.getAttribute('alt')));
@@ -1788,7 +2145,7 @@
     const synLine = document.getElementById('ql-syn-line');
     if (entries.length) {
       synLine.style.display = 'block';
-      synLine.innerHTML = `同步发在：${entries.map(([k, v]) => `<a href="${escapeHTML(v)}" target="_blank" rel="noopener">${escapeHTML(k)}</a>`).join(' · ')}`;
+      synLine.innerHTML = `${t('syncedTo')}${entries.map(([k, v]) => `<a href="${escapeHTML(v)}" target="_blank" rel="noopener">${escapeHTML(k)}</a>`).join(' · ')}`;
     } else {
       synLine.style.display = 'none';
     }
@@ -1796,7 +2153,7 @@
     document.getElementById('ql-index').textContent = idx >= 0 ? `${idx + 1} / ${list.length}` : '';
     elQlDeleteBtn.style.display = post.isAbout ? 'none' : 'inline-block';
     const armed = state.armedDeleteId === post.id;
-    elQlDeleteBtn.textContent = armed ? '确认删除' : '删除';
+    elQlDeleteBtn.textContent = armed ? t('confirmDeleteBtn') : t('deleteBtn');
     elQlDeleteBtn.classList.toggle('armed', armed);
   }
 
@@ -1948,7 +2305,7 @@
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
-    showToast('已导出 .md');
+    showToast(t('toastExported'));
   }
 
   async function createNewPost() {
@@ -1957,7 +2314,7 @@
       const { ok, data } = await apiFetch('/api/posts', {
         method: 'POST',
         body: JSON.stringify({
-          title: '未命名草稿',
+          title: t('untitledDraft'),
           date: todayISO(),
           tags: [],
           draft: true,
@@ -1966,7 +2323,7 @@
         })
       });
       if (!ok) {
-        showToast('新建失败');
+        showToast(t('toastCreatedFailed'));
         return;
       }
       posts.unshift(data);
@@ -1976,11 +2333,11 @@
       state.activeId = data.id;
       state.edit = true;
       state.armedDeleteId = null;
-      setStatus(`已保存 ${formatTime()}`, '');
+      setStatus(t('statusSavedAt', { time: formatTime() }), '');
       renderAll(false);
       setTimeout(() => { edTitle.focus(); edTitle.select(); }, 20);
     } catch {
-      showToast('新建失败');
+      showToast(t('toastCreatedFailed'));
     }
   }
 
@@ -2002,7 +2359,7 @@
       for (const id of conflictIds) clearDirty(id);
       conflictIds.clear();
       await loadAllFromServer({ preserveActive: true });
-      showToast('已拉取最新文件');
+      showToast(t('toastPulledLatest'));
     } else if (elTbStatus.classList.contains('is-error')) {
       await loadAllFromServer({ preserveActive: true });
     }
@@ -2072,18 +2429,18 @@
           body: JSON.stringify({ filename: file.name, content: String(reader.result || '') })
         });
         if (!ok) {
-          showToast(data.error || '导入失败');
+          showToast(data.error || t('toastImportFailed'));
           return;
         }
         posts.unshift(data);
         state.nav = data.draft ? 'draft' : 'all';
         state.activeId = data.id;
         state.edit = false;
-        setStatus(`已保存 ${formatTime()}`, '');
+        setStatus(t('statusSavedAt', { time: formatTime() }), '');
         renderAll(false);
-        showToast('已导入文章');
+        showToast(t('toastImported'));
       } catch {
-        showToast('导入失败');
+        showToast(t('toastImportFailed'));
       }
     };
     reader.readAsText(file, 'utf-8');

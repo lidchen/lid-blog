@@ -161,7 +161,7 @@ function splitKeyValue(line) {
 
 function serializeMarkdown(post) {
   const lines = ['---'];
-  lines.push(`title: ${quoteYAML(post.title || '未命名')}`);
+  lines.push(`title: ${quoteYAML(post.title || 'Untitled')}`);
   lines.push(`date: ${/^\d{4}-\d{2}-\d{2}$/.test(post.date || '') ? post.date : todayISO()}`);
 
   const tags = Array.isArray(post.tags)
@@ -265,7 +265,7 @@ function parseMarkdown(raw, fallbackId = 'untitled') {
 }
 
 function sanitizePostPayload(input, fallback = {}) {
-  const title = typeof input.title === 'string' ? input.title : (fallback.title || '未命名');
+  const title = typeof input.title === 'string' ? input.title : (fallback.title || 'Untitled');
   const dateRaw = typeof input.date === 'string' ? input.date.trim().slice(0, 10) : (fallback.date || todayISO());
   const date = /^\d{4}-\d{2}-\d{2}$/.test(dateRaw) ? dateRaw : todayISO();
 
@@ -420,19 +420,19 @@ async function fetchCfJwks(force = false) {
 }
 
 async function verifyCfAccessJwt(token) {
-  if (!CF_ACCESS_ENABLED || typeof token !== 'string') return { ok: false, reason: '未启用 Cloudflare Access' };
+  if (!CF_ACCESS_ENABLED || typeof token !== 'string') return { ok: false, reason: 'Cloudflare Access is not enabled' };
   const parts = token.split('.');
-  if (parts.length !== 3) return { ok: false, reason: 'JWT 格式无效' };
+  if (parts.length !== 3) return { ok: false, reason: 'Invalid JWT format' };
   let header;
   let payload;
   try {
     header = parseJwtSegment(parts[0]);
     payload = parseJwtSegment(parts[1]);
   } catch {
-    return { ok: false, reason: 'JWT 解码失败' };
+    return { ok: false, reason: 'Failed to decode JWT' };
   }
   if (!header || header.alg !== 'RS256' || typeof header.kid !== 'string') {
-    return { ok: false, reason: '不支持的签名算法' };
+    return { ok: false, reason: 'Unsupported JWT signing algorithm' };
   }
 
   let keys = await fetchCfJwks(false);
@@ -441,33 +441,33 @@ async function verifyCfAccessJwt(token) {
     keys = await fetchCfJwks(true);
     jwk = keys.find((k) => k.kid === header.kid && k.kty === 'RSA');
   }
-  if (!jwk) return { ok: false, reason: '未找到匹配的公钥' };
+  if (!jwk) return { ok: false, reason: 'Signing key not found' };
 
   const pubKey = crypto.createPublicKey({ key: jwk, format: 'jwk' });
   const signingInput = Buffer.from(`${parts[0]}.${parts[1]}`, 'ascii');
   const signature = Buffer.from(parts[2], 'base64url');
   if (!crypto.verify('RSA-SHA256', signingInput, pubKey, signature)) {
-    return { ok: false, reason: 'JWT 签名校验失败' };
+    return { ok: false, reason: 'JWT signature verification failed' };
   }
 
   const nowSec = Math.floor(Date.now() / 1000);
   if (typeof payload.exp !== 'number' || payload.exp + 60 < nowSec) {
-    return { ok: false, reason: 'JWT 已过期' };
+    return { ok: false, reason: 'JWT has expired' };
   }
   if (typeof payload.nbf === 'number' && payload.nbf - 60 > nowSec) {
-    return { ok: false, reason: 'JWT 尚未生效' };
+    return { ok: false, reason: 'JWT is not active yet' };
   }
   const audList = Array.isArray(payload.aud) ? payload.aud : [payload.aud];
   if (!audList.includes(CF_ACCESS_AUD)) {
-    return { ok: false, reason: 'JWT AUD 不匹配' };
+    return { ok: false, reason: 'JWT audience mismatch' };
   }
   const iss = String(payload.iss || '').replace(/\/+$/, '');
   if (iss !== CF_ACCESS_TEAM_DOMAIN) {
-    return { ok: false, reason: 'JWT Issuer 不匹配' };
+    return { ok: false, reason: 'JWT issuer mismatch' };
   }
   const email = String(payload.email || '').trim().toLowerCase();
   if (CF_ACCESS_ALLOWED_EMAILS.length && !CF_ACCESS_ALLOWED_EMAILS.includes(email)) {
-    return { ok: false, reason: '当前邮箱不在允许列表中' };
+    return { ok: false, reason: 'Email is not in allowed list' };
   }
   return { ok: true, email };
 }
@@ -698,17 +698,17 @@ function readAbout() {
     return {
       id: '__about__',
       isAbout: true,
-      title: '关于',
+      title: 'About',
       date: todayISO(),
       tags: [],
       draft: false,
       links: {},
-      body: '在这里写下关于你的介绍。',
+      body: 'Write a short intro about yourself here.',
       version: '',
     };
   }
   const raw = fs.readFileSync(ABOUT_FILE, 'utf8');
-  const parsed = parseMarkdown(raw, '关于');
+  const parsed = parseMarkdown(raw, 'About');
   return {
     id: '__about__',
     isAbout: true,
@@ -775,7 +775,7 @@ function checkSameOrigin(req) {
 
 async function handleAPI(req, res, pathname) {
   if (req.method !== 'GET' && req.method !== 'HEAD' && !checkSameOrigin(req)) {
-    return sendError(res, 403, '拒绝跨域写入请求');
+    return sendError(res, 403, 'Cross-origin write request rejected');
   }
 
   const isAdmin = isRequestAdmin(req);
@@ -795,7 +795,7 @@ async function handleAPI(req, res, pathname) {
 
   if (req.method === 'GET' && pathname === '/api/auth/cf') {
     if (AUTH_MODE !== 'cf') {
-      return sendError(res, 404, '未启用 Cloudflare Access 登录');
+      return sendError(res, 404, 'Cloudflare Access login is not enabled');
     }
     const jwt = String(req.headers['cf-access-jwt-assertion'] || '').trim();
     if (!jwt) {
@@ -829,21 +829,21 @@ async function handleAPI(req, res, pathname) {
       return sendJSON(res, 200, { ok: true, authRequired: false, authMode: 'none', isAdmin: true });
     }
     if (AUTH_MODE !== 'password') {
-      return sendError(res, 403, '已启用 Cloudflare Access，请通过 /api/auth/cf 登录');
+      return sendError(res, 403, 'Cloudflare Access is enabled; sign in via /api/auth/cf');
     }
     const ip = getClientIP(req);
     if (isRateLimited(ip)) {
-      return sendError(res, 429, '尝试次数过多，请 15 分钟后再试');
+      return sendError(res, 429, 'Too many failed attempts; try again in 15 minutes');
     }
     let body;
     try {
       body = await readJSON(req);
     } catch {
-      return sendError(res, 400, '无效的 JSON 请求');
+      return sendError(res, 400, 'Invalid JSON body');
     }
     if (!timingSafePasswordMatch(body.password)) {
       recordLoginFailure(ip);
-      return sendError(res, 401, '密码错误');
+      return sendError(res, 401, 'Invalid password');
     }
     loginAttempts.delete(ip);
     const token = createSession();
@@ -869,12 +869,12 @@ async function handleAPI(req, res, pathname) {
   }
 
   if (req.method === 'POST' && pathname === '/api/media') {
-    if (!isAdmin) return sendError(res, 401, '请先登录后再操作');
+    if (!isAdmin) return sendError(res, 401, 'Sign in required');
     const buf = await readBinaryBody(req, MEDIA_MAX_BYTES);
-    if (!buf.length) return sendError(res, 400, '图片内容为空');
+    if (!buf.length) return sendError(res, 400, 'Image payload is empty');
     const info = detectImageType(buf);
     if (!info) {
-      return sendError(res, 415, '仅支持 PNG、JPG、WebP、GIF、AVIF 原图（不支持 SVG）');
+      return sendError(res, 415, 'Only PNG, JPG, WebP, GIF, and AVIF images are supported (SVG is not allowed)');
     }
     const hash = sha256Hex(buf).slice(0, 16);
     const filename = `${hash}.${info.ext}`;
@@ -895,16 +895,16 @@ async function handleAPI(req, res, pathname) {
   }
 
   if (req.method === 'POST' && pathname === '/api/media/sync') {
-    if (!isAdmin) return sendError(res, 401, '请先登录后再操作');
+    if (!isAdmin) return sendError(res, 401, 'Sign in required');
     const cfg = getR2Config();
     if (!cfg.configured) {
-      return sendError(res, 503, '未配置 R2 环境变量');
+      return sendError(res, 503, 'R2 environment variables are not configured');
     }
     let body;
     try {
       body = await readJSON(req);
     } catch {
-      return sendError(res, 400, '无效的 JSON 请求');
+      return sendError(res, 400, 'Invalid JSON body');
     }
     const requested = new Set();
     if (Array.isArray(body.files)) {
@@ -949,12 +949,12 @@ async function handleAPI(req, res, pathname) {
         });
         if (!putRes.ok) {
           const detail = await putRes.text().catch(() => '');
-          return sendError(res, 502, `R2 上传失败（${putRes.status}）`, { file: filename, detail: detail.slice(0, 200) });
+          return sendError(res, 502, `R2 upload failed (${putRes.status})`, { file: filename, detail: detail.slice(0, 200) });
         }
         uploaded++;
       } else {
         const detail = await headRes.text().catch(() => '');
-        return sendError(res, 502, `R2 检查失败（${headRes.status}）`, { file: filename, detail: detail.slice(0, 200) });
+        return sendError(res, 502, `R2 check failed (${headRes.status})`, { file: filename, detail: detail.slice(0, 200) });
       }
       map[`/media/${filename}`] = `${cfg.publicUrl}/${encodeS3Key(key)}`;
     }
@@ -977,16 +977,16 @@ async function handleAPI(req, res, pathname) {
   }
 
   if (req.method === 'PUT' && pathname === '/api/about') {
-    if (!isAdmin) return sendError(res, 401, '请先登录后再操作');
+    if (!isAdmin) return sendError(res, 401, 'Sign in required');
     let body;
     try {
       body = await readJSON(req);
     } catch {
-      return sendError(res, 400, '无效的 JSON 请求');
+      return sendError(res, 400, 'Invalid JSON body');
     }
     const existing = readAbout();
     if (typeof body.version === 'string' && body.version && existing.version && body.version !== existing.version) {
-      return sendError(res, 409, '关于页已被其他设备或编辑器修改', { post: existing });
+      return sendError(res, 409, 'About page was modified on another device or editor', { post: existing });
     }
     const data = sanitizePostPayload(
       {
@@ -1010,18 +1010,18 @@ async function handleAPI(req, res, pathname) {
   }
 
   if (req.method === 'POST' && pathname === '/api/posts') {
-    if (!isAdmin) return sendError(res, 401, '请先登录后再操作');
+    if (!isAdmin) return sendError(res, 401, 'Sign in required');
     let body;
     try {
       body = await readJSON(req);
     } catch {
-      return sendError(res, 400, '无效的 JSON 请求');
+      return sendError(res, 400, 'Invalid JSON body');
     }
     const id = body.id && ID_RE.test(body.id) && !fs.existsSync(path.join(POSTS_DIR, `${body.id}.md`))
       ? body.id
       : uniqueId(body.id || body.title || `p-${Date.now()}`);
     const data = sanitizePostPayload(body, {
-      title: '未命名草稿',
+      title: 'Untitled Draft',
       date: todayISO(),
       tags: [],
       draft: true,
@@ -1034,20 +1034,20 @@ async function handleAPI(req, res, pathname) {
   }
 
   if (req.method === 'POST' && pathname === '/api/import') {
-    if (!isAdmin) return sendError(res, 401, '请先登录后再操作');
+    if (!isAdmin) return sendError(res, 401, 'Sign in required');
     let body;
     try {
       body = await readJSON(req);
     } catch {
-      return sendError(res, 400, '无效的 JSON 请求');
+      return sendError(res, 400, 'Invalid JSON body');
     }
     const rawInput = typeof body.content === 'string' ? body.content : '';
     const filename = typeof body.filename === 'string' ? body.filename : 'imported.md';
     if (!rawInput.trim()) {
-      return sendError(res, 400, '文件内容为空');
+      return sendError(res, 400, 'File is empty');
     }
     const id = uniqueId(filename);
-    const parsed = parseMarkdown(rawInput, filename.replace(/\.(md|markdown|txt)$/i, '') || '导入文章');
+    const parsed = parseMarkdown(rawInput, filename.replace(/\.(md|markdown|txt)$/i, '') || 'Imported Post');
     const data = sanitizePostPayload(parsed);
     const raw = serializeMarkdown(data);
     atomicWrite(postPathFor(id), raw);
@@ -1070,7 +1070,7 @@ async function handleAPI(req, res, pathname) {
     const filePath = postPathFor(id);
     const post = readPostFile(id);
     if (!filePath || !post || (!isAdmin && post.draft)) {
-      return sendError(res, 404, '文章不存在');
+      return sendError(res, 404, 'Post not found');
     }
     const md = fs.readFileSync(filePath, 'utf8');
     res.writeHead(200, {
@@ -1084,27 +1084,27 @@ async function handleAPI(req, res, pathname) {
   const postMatch = pathname.match(/^\/api\/posts\/([^/]+)$/);
   if (postMatch) {
     const id = decodeURIComponent(postMatch[1]);
-    if (!ID_RE.test(id)) return sendError(res, 400, '无效的文章 ID');
+    if (!ID_RE.test(id)) return sendError(res, 400, 'Invalid post ID');
     const filePath = postPathFor(id);
 
     if (req.method === 'GET') {
       const post = readPostFile(id);
-      if (!post || (!isAdmin && post.draft)) return sendError(res, 404, '文章不存在');
+      if (!post || (!isAdmin && post.draft)) return sendError(res, 404, 'Post not found');
       return sendJSON(res, 200, isAdmin ? post : stripPrivateFields(post));
     }
 
     if (req.method === 'PUT') {
-      if (!isAdmin) return sendError(res, 401, '请先登录后再操作');
+      if (!isAdmin) return sendError(res, 401, 'Sign in required');
       const existing = readPostFile(id);
-      if (!existing) return sendError(res, 404, '文章不存在');
+      if (!existing) return sendError(res, 404, 'Post not found');
       let body;
       try {
         body = await readJSON(req);
       } catch {
-        return sendError(res, 400, '无效的 JSON 请求');
+        return sendError(res, 400, 'Invalid JSON body');
       }
       if (typeof body.version === 'string' && body.version && body.version !== existing.version) {
-        return sendError(res, 409, '文件已被其他设备或编辑器修改', { post: existing });
+        return sendError(res, 409, 'File was modified on another device or editor', { post: existing });
       }
       const data = sanitizePostPayload(body, existing);
       const raw = serializeMarkdown(data);
@@ -1113,8 +1113,8 @@ async function handleAPI(req, res, pathname) {
     }
 
     if (req.method === 'DELETE') {
-      if (!isAdmin) return sendError(res, 401, '请先登录后再操作');
-      if (!fs.existsSync(filePath)) return sendError(res, 404, '文章不存在');
+      if (!isAdmin) return sendError(res, 401, 'Sign in required');
+      if (!fs.existsSync(filePath)) return sendError(res, 404, 'Post not found');
       fs.mkdirSync(TRASH_DIR, { recursive: true });
       const stamp = new Date().toISOString().replace(/[:.]/g, '-');
       fs.renameSync(filePath, path.join(TRASH_DIR, `${id}-${stamp}.md`));
@@ -1122,7 +1122,7 @@ async function handleAPI(req, res, pathname) {
     }
   }
 
-  return sendError(res, 404, 'API 不存在');
+  return sendError(res, 404, 'API endpoint not found');
 }
 
 function serveStatic(res, pathname) {
@@ -1210,11 +1210,11 @@ async function handleRequest(req, res) {
     return serveStatic(res, pathname);
   } catch (err) {
     if (err && err.message === 'PAYLOAD_TOO_LARGE') {
-      return sendError(res, 413, '文件过大');
+      return sendError(res, 413, 'Payload too large');
     }
     console.error('[lid-blog]', err);
     if (!res.headersSent) {
-      return sendError(res, 500, '服务内部错误');
+      return sendError(res, 500, 'Internal server error');
     }
   }
 }

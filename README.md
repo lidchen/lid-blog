@@ -8,7 +8,8 @@ No build step, no database, no `node_modules`. Your posts are just `.md` files o
 
 - Three switchable desktop themes: **2007 Aero**, **2005 Aqua**, and **1999 Platinum**
 - Plain Markdown files in `content/posts/*.md` and `content/about.md`
-- Paste screenshots, drag images, or click **插图** to drop original images right between paragraphs (no compression)
+- Paste screenshots, drag images, or click **Image** to drop original images right between paragraphs (no compression)
+- Auto-detected **English / Chinese** UI (defaults to English, switchable in the bottom bar)
 - Quick Look preview with `Space`, focus mode with `Z`, resizable 3-pane layout
 - Optional **Cloudflare R2** relay when copying posts out to Zhihu / Juejin / WeChat / Dev.to
 - Optional **Cloudflare Access** login so visitors can read published posts while only you can edit (no passwords on disk, works with Passkey / Touch ID / GitHub / Email PIN)
@@ -40,7 +41,7 @@ Open `http://127.0.0.1:3456`.
    CF_ACCESS_AUD=your-aud-tag
    CF_ACCESS_ALLOWED_EMAILS=you@example.com
    ```
-   Public visitors read published posts straight through without hitting Access. Drafts and draft-only images return `404`. Click **登录** in the bottom-right corner to unlock editing.
+   Public visitors read published posts straight through without hitting Access. Drafts and draft-only images return `404`. Click **Sign in** in the bottom-right corner to unlock editing.
 
 *(Not using Cloudflare? You can set `ADMIN_PASSWORD` instead as a simple fallback, or leave both empty for local-only mode.)*
 

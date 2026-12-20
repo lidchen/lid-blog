@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-CN" data-theme="a">
+<html lang="en" data-theme="a">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -7,6 +7,13 @@
   <script>
     (function () {
       try {
+        var lang = localStorage.getItem('lid_blog_lang_v1');
+        if (lang !== 'en' && lang !== 'zh') {
+          var langs = navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || 'en'];
+          lang = String(langs[0] || '').toLowerCase().indexOf('zh') === 0 ? 'zh' : 'en';
+        }
+        document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
+        window.__LID_LANG__ = lang;
         var t = localStorage.getItem('lid_blog_theme_v1');
         if (t === 'a' || t === 'b' || t === 'c') document.documentElement.dataset.theme = t;
         var st = localStorage.getItem('lid_blog_site_title_v1');
@@ -26,62 +33,62 @@
     <!-- 1. Unified Top Toolbar (46px) -->
     <header id="topbar">
       <div class="tb-left">
-        <button class="brand" id="brand-title" type="button" title="回到全部条目">lid-blog</button>
-        <span class="tb-status" id="tb-status" title="同步状态">
+        <button class="brand" id="brand-title" type="button" data-i18n-title="brandTitleTip" title="Back to all posts">lid-blog</button>
+        <span class="tb-status" id="tb-status" data-i18n-title="syncStatusTip" title="Sync status">
           <span class="tb-dot"></span>
-          <span id="tb-status-text">已保存</span>
+          <span id="tb-status-text">Saved</span>
         </span>
       </div>
 
       <div class="tb-center">
-        <div class="seg" id="layout-seg" role="tablist" aria-label="布局">
+        <div class="seg" id="layout-seg" role="tablist" data-i18n-aria-label="layoutAria" aria-label="Layout">
           <div class="seg-thumb" id="layout-thumb"></div>
-          <button class="seg-btn active" data-layout="workbench" type="button">工作台</button>
-          <button class="seg-btn" data-layout="focus" type="button">专注</button>
+          <button class="seg-btn active" data-layout="workbench" data-i18n="layoutWorkbench" type="button">Workbench</button>
+          <button class="seg-btn" data-layout="focus" data-i18n="layoutFocus" type="button">Focus</button>
         </div>
-        <div class="seg" id="mode-seg" role="tablist" aria-label="模式">
+        <div class="seg" id="mode-seg" role="tablist" data-i18n-aria-label="modeAria" aria-label="Mode">
           <div class="seg-thumb" id="mode-thumb"></div>
-          <button class="seg-btn active" data-mode="read" type="button">阅读</button>
-          <button class="seg-btn" data-mode="edit" type="button">编辑</button>
+          <button class="seg-btn active" data-mode="read" data-i18n="modeRead" type="button">Read</button>
+          <button class="seg-btn" data-mode="edit" data-i18n="modeEdit" type="button">Edit</button>
         </div>
       </div>
 
       <div class="tb-right">
         <div class="search-wrap">
-          <input id="search-input" type="text" placeholder="搜索文章、标签…" autocomplete="off" />
-          <button id="search-clear" type="button" aria-label="清除搜索">×</button>
+          <input id="search-input" type="text" data-i18n-placeholder="searchPlaceholder" placeholder="Search posts, tags…" autocomplete="off" />
+          <button id="search-clear" type="button" data-i18n-aria-label="clearSearchAria" aria-label="Clear search">×</button>
         </div>
-        <button class="bevel-btn tb-primary-bevel tb-new-btn" id="btn-new" type="button">+ 新建</button>
+        <button class="bevel-btn tb-primary-bevel tb-new-btn" id="btn-new" data-i18n="newBtn" type="button">+ New</button>
       </div>
     </header>
 
     <!-- 2. Three-Column Resizable Workspace -->
     <div id="workspace">
       <!-- Column 1: Source List Sidebar -->
-      <aside id="sidebar" aria-label="分类导航">
+      <aside id="sidebar" data-i18n-aria-label="sidebarAria" aria-label="Navigation">
         <nav id="sidebar-nav">
           <div id="nav-highlight"></div>
           <div id="sidebar-items"></div>
         </nav>
         <div id="sidebar-footer">
           <input id="file-import" type="file" accept=".md,.markdown,.txt" style="display:none" />
-          <button class="sidebar-import-btn" id="btn-import" type="button">+ 导入 .md</button>
+          <button class="sidebar-import-btn" id="btn-import" data-i18n="importBtn" type="button">+ Import .md</button>
         </div>
       </aside>
 
       <!-- Drag Splitter 1 -->
-      <div class="splitter" id="split-left" role="separator" aria-orientation="vertical" title="拖动调整侧栏宽度（双击重置）"></div>
+      <div class="splitter" id="split-left" role="separator" aria-orientation="vertical" data-i18n-title="splitLeftTip" title="Drag to resize sidebar (double-click to reset)"></div>
 
       <!-- Column 2: Aligned Sub-bar (34px) + Clean 2-Line Post List -->
-      <section id="list-col" aria-label="文章列表">
+      <section id="list-col" data-i18n-aria-label="listAria" aria-label="Post list">
         <div id="scope-bar">
           <div class="scope-pills" id="scope-pills">
             <div id="scope-thumb"></div>
-            <button class="scope-btn active" data-scope="all" type="button">全部</button>
-            <button class="scope-btn" data-scope="published" type="button">公开</button>
-            <button class="scope-btn" data-scope="draft" type="button">草稿</button>
-            <button class="scope-btn" data-scope="synced" type="button">已发</button>
-            <button class="scope-btn" data-scope="unsynced" type="button">未发</button>
+            <button class="scope-btn active" data-scope="all" data-i18n="scopeAll" type="button">All</button>
+            <button class="scope-btn" data-scope="published" data-i18n="scopePublished" type="button">Public</button>
+            <button class="scope-btn" data-scope="draft" data-i18n="scopeDraft" type="button">Draft</button>
+            <button class="scope-btn" data-scope="synced" data-i18n="scopeSynced" type="button">Synced</button>
+            <button class="scope-btn" data-scope="unsynced" data-i18n="scopeUnsynced" type="button">Unsynced</button>
           </div>
           <button class="active-tag-chip" id="active-tag-chip" style="display:none;" type="button"></button>
         </div>
@@ -92,7 +99,7 @@
       </section>
 
       <!-- Drag Splitter 2 -->
-      <div class="splitter" id="split-mid" role="separator" aria-orientation="vertical" title="拖动调整列表宽度（双击重置）"></div>
+      <div class="splitter" id="split-mid" role="separator" aria-orientation="vertical" data-i18n-title="splitMidTip" title="Drag to resize list (double-click to reset)"></div>
 
       <!-- Column 3: Aligned Sub-bar (34px) + Clean Paper Stage -->
       <main id="paper-stage">
@@ -102,28 +109,28 @@
             <span class="ps-file" id="ps-file"></span>
           </div>
           <div class="ps-right" id="ps-read-right">
-            <button class="bevel-btn" id="art-copy-btn" type="button">复制</button>
-            <button class="bevel-btn" id="art-export-btn" type="button">导出</button>
-            <button class="bevel-btn" id="art-del-btn" type="button">删除</button>
-            <button class="bevel-btn tb-primary-bevel" id="art-edit-btn" type="button">编辑</button>
+            <button class="bevel-btn" id="art-copy-btn" data-i18n="copyBtn" type="button">Copy</button>
+            <button class="bevel-btn" id="art-export-btn" data-i18n="exportBtn" type="button">Export</button>
+            <button class="bevel-btn" id="art-del-btn" type="button">Delete</button>
+            <button class="bevel-btn tb-primary-bevel" id="art-edit-btn" data-i18n="editBtn" type="button">Edit</button>
           </div>
 
           <div class="ps-left" id="ps-edit-left" style="display:none;">
             <label class="ps-field">
-              <span>日期</span>
+              <span data-i18n="dateLabel">Date</span>
               <input class="leopard-input tabular ps-date-input" id="ed-date" type="date" />
             </label>
             <label class="ps-field" id="ed-tags-wrap">
-              <span>标签</span>
-              <input class="leopard-input ps-tags-input" id="ed-tags" type="text" placeholder="硬件, 软件" />
+              <span data-i18n="tagsLabel">Tags</span>
+              <input class="leopard-input ps-tags-input" id="ed-tags" type="text" data-i18n-placeholder="tagsPlaceholder" placeholder="hardware, software" />
             </label>
-            <button class="bevel-btn toggle-status-btn" id="ed-draft-btn" type="button">公开</button>
+            <button class="bevel-btn toggle-status-btn" id="ed-draft-btn" type="button">Public</button>
           </div>
           <div class="ps-right" id="ps-edit-right" style="display:none;">
             <input id="file-image" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/avif" multiple style="display:none" />
-            <button class="bevel-btn" id="ed-img-btn" type="button" title="插入原图（也支持直接粘贴或拖拽）">插图</button>
-            <button class="bevel-btn" id="ed-del-btn" type="button">删除</button>
-            <button class="bevel-btn tb-primary-bevel" id="ed-done-btn" type="button">完成</button>
+            <button class="bevel-btn" id="ed-img-btn" data-i18n="imageBtn" data-i18n-title="imageBtnTip" type="button" title="Insert original images (paste or drag also works)">Image</button>
+            <button class="bevel-btn" id="ed-del-btn" type="button">Delete</button>
+            <button class="bevel-btn tb-primary-bevel" id="ed-done-btn" data-i18n="doneBtn" type="button">Done</button>
           </div>
           <div id="read-progress" aria-hidden="true"></div>
         </div>
@@ -140,8 +147,8 @@
           <div id="edit-body-wrap">
             <div class="paper-sheet paper-sheet-edit">
               <div class="edit-col">
-                <input id="ed-title" type="text" placeholder="文章标题" />
-                <textarea id="ed-body" placeholder="Markdown 正文"></textarea>
+                <input id="ed-title" type="text" data-i18n-placeholder="titlePlaceholder" placeholder="Post title" />
+                <textarea id="ed-body" data-i18n-placeholder="bodyPlaceholder" placeholder="Markdown body"></textarea>
               </div>
             </div>
           </div>
@@ -149,35 +156,36 @@
       </main>
     </div>
 
-    <!-- 3. Bottom Status Bar (28px) with Clean A/B/C Theme Switcher -->
+    <!-- 3. Bottom Status Bar (28px) with Clean A/B/C Theme Switcher + Lang + Auth -->
     <footer id="statusbar">
       <div class="sb-left tabular">
-        <span id="sb-count">0 篇</span>
+        <span id="sb-count">0 posts</span>
         <span class="sb-sep">·</span>
-        <span id="sb-filter">全部条目</span>
+        <span id="sb-filter">All posts</span>
       </div>
       <div class="sb-center">
-        <span class="sb-hint"><kbd>↑↓</kbd> 选择</span>
-        <span class="sb-hint"><kbd>Space</kbd> 预览</span>
-        <span class="sb-hint sb-hint-edit"><kbd>E</kbd> 编辑</span>
-        <span class="sb-hint"><kbd>Z</kbd> 专注</span>
-        <span class="sb-hint"><kbd>/</kbd> 搜索</span>
+        <span class="sb-hint"><kbd>↑↓</kbd> <span data-i18n="hintSelect">Select</span></span>
+        <span class="sb-hint"><kbd>Space</kbd> <span data-i18n="hintPreview">Preview</span></span>
+        <span class="sb-hint sb-hint-edit"><kbd>E</kbd> <span data-i18n="hintEdit">Edit</span></span>
+        <span class="sb-hint"><kbd>Z</kbd> <span data-i18n="hintFocus">Focus</span></span>
+        <span class="sb-hint"><kbd>/</kbd> <span data-i18n="hintSearch">Search</span></span>
       </div>
       <div class="sb-right tabular">
-        <div class="theme-switch" id="theme-switch" role="tablist" aria-label="视觉方向切换">
-          <button class="theme-opt active" data-theme-pick="a" type="button" title="方向 A：2007 清透水晶 Aero 玻璃">A 水晶 Aero</button>
-          <button class="theme-opt" data-theme-pick="b" type="button" title="方向 B：2005 经典 Aqua 银铝 + LCD + 暗色 HUD">B 经典 Aqua</button>
-          <button class="theme-opt" data-theme-pick="c" type="button" title="方向 C：1999 复古铂金 3D 浮雕">C 铂金浮雕</button>
+        <div class="theme-switch" id="theme-switch" role="tablist" data-i18n-aria-label="themeAria" aria-label="Theme switcher">
+          <button class="theme-opt active" data-theme-pick="a" data-i18n="themeA" data-i18n-title="themeATip" type="button" title="2007 Crystal Aero Glass">A Aero</button>
+          <button class="theme-opt" data-theme-pick="b" data-i18n="themeB" data-i18n-title="themeBTip" type="button" title="2005 Classic Aqua Aluminum + LCD + Dark HUD">B Aqua</button>
+          <button class="theme-opt" data-theme-pick="c" data-i18n="themeC" data-i18n-title="themeCTip" type="button" title="1999 Classic Mac Platinum">C Platinum</button>
         </div>
         <span class="sb-sep">·</span>
         <span id="sb-updated"></span>
-        <button class="theme-opt sb-auth-btn" id="auth-btn" type="button" style="display:none;">登录</button>
+        <button class="theme-opt sb-lang-btn" id="lang-btn" type="button" data-i18n-title="langToggleTip" title="Switch language">EN</button>
+        <button class="theme-opt sb-auth-btn" id="auth-btn" type="button" style="display:none;">Sign in</button>
       </div>
     </footer>
   </div>
 
   <!-- Quick Look Preview Overlay (Space Key Only, Fixed Stable Height) -->
-  <div id="ql-backdrop" role="dialog" aria-modal="true" aria-label="快速预览">
+  <div id="ql-backdrop" role="dialog" aria-modal="true" data-i18n-aria-label="qlAria" aria-label="Quick Look">
     <div id="ql-panel">
       <div class="ql-titlebar">
         <div class="ql-title-left">
@@ -185,9 +193,9 @@
           <span class="ql-cat-badge" id="ql-status-badge"></span>
         </div>
         <div class="ql-controls">
-          <button class="ql-icon-btn" id="ql-prev" type="button" title="上一篇 (←)">‹</button>
-          <button class="ql-icon-btn" id="ql-next" type="button" title="下一篇 (→)">›</button>
-          <button class="ql-close-btn" id="ql-close" type="button" title="关闭 (Space / Esc)">×</button>
+          <button class="ql-icon-btn" id="ql-prev" data-i18n-title="qlPrevTip" type="button" title="Previous (←)">‹</button>
+          <button class="ql-icon-btn" id="ql-next" data-i18n-title="qlNextTip" type="button" title="Next (→)">›</button>
+          <button class="ql-close-btn" id="ql-close" data-i18n-title="qlCloseTip" type="button" title="Close (Space / Esc)">×</button>
         </div>
       </div>
       <div class="ql-meta-strip" id="ql-meta"></div>
@@ -200,18 +208,18 @@
       <div class="ql-footer">
         <div class="ql-footer-left">
           <span class="ql-index tabular" id="ql-index"></span>
-          <button class="silver-btn ql-del-btn" id="ql-delete-btn" type="button">删除</button>
+          <button class="silver-btn ql-del-btn" id="ql-delete-btn" type="button">Delete</button>
         </div>
         <div class="ql-footer-actions">
-          <button class="silver-btn" id="ql-export-btn" type="button">导出 .md</button>
-          <button class="aqua-btn" id="ql-edit-btn" type="button">编辑</button>
+          <button class="silver-btn" id="ql-export-btn" data-i18n="exportMdBtn" type="button">Export .md</button>
+          <button class="aqua-btn" id="ql-edit-btn" data-i18n="editBtn" type="button">Edit</button>
         </div>
       </div>
     </div>
   </div>
 
   <!-- Image Lightbox Overlay (Lossless Original Preview + Save) -->
-  <div id="img-lightbox" role="dialog" aria-modal="true" aria-label="原图预览">
+  <div id="img-lightbox" role="dialog" aria-modal="true" data-i18n-aria-label="lbAria" aria-label="Original image preview">
     <div id="img-lightbox-panel">
       <div class="lb-stage">
         <img id="lb-img" alt="" />
@@ -219,23 +227,23 @@
       <div class="lb-footer">
         <span class="lb-caption" id="lb-caption"></span>
         <div class="lb-actions">
-          <a class="silver-btn lb-download-link" id="lb-download" download>保存原图</a>
-          <button class="aqua-btn" id="lb-close" type="button">关闭</button>
+          <a class="silver-btn lb-download-link" id="lb-download" data-i18n="lbSave" download>Save Original</a>
+          <button class="aqua-btn" id="lb-close" data-i18n="closeBtn" type="button">Close</button>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- Admin Login Modal (Only when ADMIN_PASSWORD is configured) -->
-  <div id="login-backdrop" role="dialog" aria-modal="true" aria-label="管理员登录">
+  <!-- Admin Login Modal (Only when ADMIN_PASSWORD fallback is configured) -->
+  <div id="login-backdrop" role="dialog" aria-modal="true" data-i18n-aria-label="loginAria" aria-label="Admin sign in">
     <form id="login-panel">
-      <div class="login-title">管理员登录</div>
-      <div class="login-desc">输入管理员密码以编辑文章、管理草稿与同步原图。</div>
-      <input class="leopard-input login-input" id="login-password" type="password" placeholder="管理员密码" autocomplete="current-password" required />
+      <div class="login-title" data-i18n="loginTitle">Admin Sign In</div>
+      <div class="login-desc" data-i18n="loginDesc">Enter the admin password to edit posts, manage drafts, and sync images.</div>
+      <input class="leopard-input login-input" id="login-password" type="password" data-i18n-placeholder="loginPlaceholder" placeholder="Admin password" autocomplete="current-password" required />
       <div class="login-error" id="login-error"></div>
       <div class="login-actions">
-        <button class="silver-btn" id="login-cancel" type="button">取消</button>
-        <button class="aqua-btn" id="login-submit" type="submit">登录</button>
+        <button class="silver-btn" id="login-cancel" data-i18n="cancelBtn" type="button">Cancel</button>
+        <button class="aqua-btn" id="login-submit" data-i18n="signInBtn" type="submit">Sign in</button>
       </div>
     </form>
   </div>
