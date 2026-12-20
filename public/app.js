@@ -55,7 +55,7 @@
   const inFlight = new Map();
   const conflictIds = new Set();
   const mediaConfig = { r2Configured: false, publicUrl: null };
-  const appConfig = { siteTitle: 'lid-blog', authRequired: false, isAdmin: true };
+  const appConfig = { siteTitle: 'lid-blog', authRequired: false, authMode: 'none', isAdmin: true };
   let uploadingImages = false;
 
   function canEdit() {
@@ -718,6 +718,7 @@
       if (!ok) return;
       appConfig.siteTitle = data.siteTitle || 'lid-blog';
       appConfig.authRequired = !!data.authRequired;
+      appConfig.authMode = data.authMode || (appConfig.authRequired ? 'password' : 'none');
       appConfig.isAdmin = data.isAdmin !== false;
       document.title = appConfig.siteTitle;
       if (elBrandTitle) elBrandTitle.textContent = appConfig.siteTitle;
@@ -770,6 +771,8 @@
         applyAuthChrome();
         await loadAllFromServer({ preserveActive: true });
         showToast('已退出登录');
+      } else if (appConfig.authMode === 'cf') {
+        window.location.href = '/api/auth/cf';
       } else {
         openLoginModal();
       }

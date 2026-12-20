@@ -43,15 +43,29 @@ const HOSTS = (process.env.HOST || '127.0.0.1')
   .filter(Boolean);
 const SITE_TITLE = (process.env.SITE_TITLE || 'lid-blog').trim() || 'lid-blog';
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
-const AUTH_REQUIRED = ADMIN_PASSWORD.length > 0;
+const CF_ACCESS_TEAM_DOMAIN = (process.env.CF_ACCESS_TEAM_DOMAIN || '').trim().replace(/\/+$/, '');
+const CF_ACCESS_AUD = (process.env.CF_ACCESS_AUD || '').trim();
+const CF_ACCESS_ALLOWED_EMAILS = (process.env.CF_ACCESS_ALLOWED_EMAILS || '')
+  .split(',')
+  .map((s) => s.trim().toLowerCase())
+  .filter(Boolean);
+const CF_ACCESS_CERTS_URL = (
+  process.env.CF_ACCESS_CERTS_URL ||
+  (CF_ACCESS_TEAM_DOMAIN ? `${CF_ACCESS_TEAM_DOMAIN}/cdn-cgi/access/certs` : '')
+).trim();
+const CF_ACCESS_ENABLED = Boolean(CF_ACCESS_TEAM_DOMAIN && CF_ACCESS_AUD && CF_ACCESS_CERTS_URL);
+const AUTH_MODE = CF_ACCESS_ENABLED ? 'cf' : (ADMIN_PASSWORD.length > 0 ? 'password' : 'none');
+const AUTH_REQUIRED = AUTH_MODE !== 'none';
 const TRUST_PROXY = /^(1|true|yes)$/i.test((process.env.TRUST_PROXY || '').trim());
 const SESSION_COOKIE = 'lid_blog_session';
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const LOGIN_MAX_FAILS = 10;
+const CF_JWKS_TTL_MS = 60 * 60 * 1000;
 
 const sessions = new Map(); // sha256(token) -> expiresAt
 const loginAttempts = new Map(); // ip -> { count, resetAt }
+let cfJwksCache = { keys: [], fetchedAt: 0 };
 
 const MEDIA_MAX_BYTES = 25 * 1024 * 1024;
 const MEDIA_NAME_RE = /^[a-f0-9]{16}\.(png|jpg|webp|gif|avif)$/;
@@ -384,8 +398,78 @@ function sha256Buf(data) {
 }
 
 function timingSafePasswordMatch(input) {
-  if (!AUTH_REQUIRED || typeof input !== 'string') return false;
+  if (AUTH_MODE !== 'password' || typeof input !== 'string') return false;
   return crypto.timingSafeEqual(sha256Buf(input), sha256Buf(ADMIN_PASSWORD));
+}
+
+function parseJwtSegment(seg) {
+  return JSON.parse(Buffer.from(seg, 'base64url').toString('utf8'));
+}
+
+async function fetchCfJwks(force = false) {
+  const now = Date.now();
+  if (!force && cfJwksCache.keys.length && now - cfJwksCache.fetchedAt < CF_JWKS_TTL_MS) {
+    return cfJwksCache.keys;
+  }
+  const res = await fetch(CF_ACCESS_CERTS_URL);
+  if (!res.ok) throw new Error(`JWKS fetch failed: ${res.status}`);
+  const data = await res.json();
+  const keys = Array.isArray(data.keys) ? data.keys : [];
+  cfJwksCache = { keys, fetchedAt: now };
+  return keys;
+}
+
+async function verifyCfAccessJwt(token) {
+  if (!CF_ACCESS_ENABLED || typeof token !== 'string') return { ok: false, reason: '未启用 Cloudflare Access' };
+  const parts = token.split('.');
+  if (parts.length !== 3) return { ok: false, reason: 'JWT 格式无效' };
+  let header;
+  let payload;
+  try {
+    header = parseJwtSegment(parts[0]);
+    payload = parseJwtSegment(parts[1]);
+  } catch {
+    return { ok: false, reason: 'JWT 解码失败' };
+  }
+  if (!header || header.alg !== 'RS256' || typeof header.kid !== 'string') {
+    return { ok: false, reason: '不支持的签名算法' };
+  }
+
+  let keys = await fetchCfJwks(false);
+  let jwk = keys.find((k) => k.kid === header.kid && k.kty === 'RSA');
+  if (!jwk) {
+    keys = await fetchCfJwks(true);
+    jwk = keys.find((k) => k.kid === header.kid && k.kty === 'RSA');
+  }
+  if (!jwk) return { ok: false, reason: '未找到匹配的公钥' };
+
+  const pubKey = crypto.createPublicKey({ key: jwk, format: 'jwk' });
+  const signingInput = Buffer.from(`${parts[0]}.${parts[1]}`, 'ascii');
+  const signature = Buffer.from(parts[2], 'base64url');
+  if (!crypto.verify('RSA-SHA256', signingInput, pubKey, signature)) {
+    return { ok: false, reason: 'JWT 签名校验失败' };
+  }
+
+  const nowSec = Math.floor(Date.now() / 1000);
+  if (typeof payload.exp !== 'number' || payload.exp + 60 < nowSec) {
+    return { ok: false, reason: 'JWT 已过期' };
+  }
+  if (typeof payload.nbf === 'number' && payload.nbf - 60 > nowSec) {
+    return { ok: false, reason: 'JWT 尚未生效' };
+  }
+  const audList = Array.isArray(payload.aud) ? payload.aud : [payload.aud];
+  if (!audList.includes(CF_ACCESS_AUD)) {
+    return { ok: false, reason: 'JWT AUD 不匹配' };
+  }
+  const iss = String(payload.iss || '').replace(/\/+$/, '');
+  if (iss !== CF_ACCESS_TEAM_DOMAIN) {
+    return { ok: false, reason: 'JWT Issuer 不匹配' };
+  }
+  const email = String(payload.email || '').trim().toLowerCase();
+  if (CF_ACCESS_ALLOWED_EMAILS.length && !CF_ACCESS_ALLOWED_EMAILS.includes(email)) {
+    return { ok: false, reason: '当前邮箱不在允许列表中' };
+  }
+  return { ok: true, email };
 }
 
 function parseCookies(req) {
@@ -704,13 +788,48 @@ async function handleAPI(req, res, pathname) {
     return sendJSON(res, 200, {
       siteTitle: SITE_TITLE,
       authRequired: AUTH_REQUIRED,
+      authMode: AUTH_MODE,
       isAdmin,
     });
   }
 
+  if (req.method === 'GET' && pathname === '/api/auth/cf') {
+    if (AUTH_MODE !== 'cf') {
+      return sendError(res, 404, '未启用 Cloudflare Access 登录');
+    }
+    const jwt = String(req.headers['cf-access-jwt-assertion'] || '').trim();
+    if (!jwt) {
+      res.writeHead(401, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+      return res.end('Missing Cf-Access-Jwt-Assertion header. Protect /api/auth/cf with Cloudflare Access.');
+    }
+    let result;
+    try {
+      result = await verifyCfAccessJwt(jwt);
+    } catch (err) {
+      console.error('[lid-blog] CF Access verify error:', err.message);
+      res.writeHead(502, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+      return res.end('Failed to verify Cloudflare Access token.');
+    }
+    if (!result.ok) {
+      res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+      return res.end(`Cloudflare Access rejected: ${result.reason}`);
+    }
+    const token = createSession();
+    const cookie = buildSessionCookie(token, Math.floor(SESSION_TTL_MS / 1000), isRequestHttps(req));
+    res.writeHead(302, {
+      Location: '/',
+      'Set-Cookie': cookie,
+      'Cache-Control': 'no-store',
+    });
+    return res.end();
+  }
+
   if (req.method === 'POST' && pathname === '/api/auth/login') {
-    if (!AUTH_REQUIRED) {
-      return sendJSON(res, 200, { ok: true, authRequired: false, isAdmin: true });
+    if (AUTH_MODE === 'none') {
+      return sendJSON(res, 200, { ok: true, authRequired: false, authMode: 'none', isAdmin: true });
+    }
+    if (AUTH_MODE !== 'password') {
+      return sendError(res, 403, '已启用 Cloudflare Access，请通过 /api/auth/cf 登录');
     }
     const ip = getClientIP(req);
     if (isRateLimited(ip)) {
@@ -735,7 +854,7 @@ async function handleAPI(req, res, pathname) {
   if (req.method === 'POST' && pathname === '/api/auth/logout') {
     destroySession(req);
     const cookie = buildSessionCookie('', 0, isRequestHttps(req));
-    return sendJSON(res, 200, { ok: true, authRequired: AUTH_REQUIRED, isAdmin: !AUTH_REQUIRED }, { 'Set-Cookie': cookie });
+    return sendJSON(res, 200, { ok: true, authRequired: AUTH_REQUIRED, authMode: AUTH_MODE, isAdmin: !AUTH_REQUIRED }, { 'Set-Cookie': cookie });
   }
 
   if (req.method === 'GET' && pathname === '/api/media/config') {
@@ -1103,6 +1222,6 @@ async function handleRequest(req, res) {
 for (const host of HOSTS) {
   const server = http.createServer(handleRequest);
   server.listen(PORT, host, () => {
-    console.log(`lid-blog listening at http://${host}:${PORT} (auth: ${AUTH_REQUIRED ? 'public-read+admin' : 'local-open'}, content: ${CONTENT_DIR})`);
+    console.log(`lid-blog listening at http://${host}:${PORT} (auth: ${AUTH_MODE}, content: ${CONTENT_DIR})`);
   });
 }
