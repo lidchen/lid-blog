@@ -7,6 +7,8 @@
   const STATE_KEY = 'lid_blog_ui_state_v1';
   const TITLE_KEY = 'lid_blog_site_title_v1';
   const LANG_KEY = 'lid_blog_lang_v1';
+  const BASE_PATH = typeof window.__LID_BASE__ === 'string' ? window.__LID_BASE__.replace(/\/+$/, '') : '';
+  const withBase = (p) => `${BASE_PATH}${p}`;
   const DEFAULT_SIDEBAR_W = 206;
   const DEFAULT_LIST_W = 316;
 
@@ -894,13 +896,18 @@
     return String(text || '').replace(LOCAL_MEDIA_GLOBAL_RE, (full) => map[full] || full);
   }
 
+  function mediaDisplayUrl(url) {
+    const s = String(url || '').trim();
+    return LOCAL_MEDIA_URL_RE.test(s) ? withBase(s) : s;
+  }
+
   function renderInline(s) {
     return escapeHTML(s)
       .replace(/`([^`]+)`/g, '<code>$1</code>')
       .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
       .replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (match, alt, url) => {
         if (!isSafeImageUrl(url)) return match;
-        return `<img class="md-img-inline" src="${url}" alt="${alt}" loading="lazy" decoding="async" />`;
+        return `<img class="md-img-inline" src="${mediaDisplayUrl(url)}" data-raw-src="${url}" alt="${alt}" loading="lazy" decoding="async" />`;
       })
       .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
   }
@@ -946,9 +953,10 @@
       if (imgMatch && isSafeImageUrl(imgMatch[2])) {
         closeLists();
         const alt = escapeHTML(imgMatch[1]);
-        const url = escapeHTML(imgMatch[2]);
+        const rawUrl = imgMatch[2];
+        const url = escapeHTML(mediaDisplayUrl(rawUrl));
         const caption = alt ? `<figcaption>${alt}</figcaption>` : '';
-        html += `<figure class="md-figure"><img class="md-img" src="${url}" alt="${alt}" loading="lazy" decoding="async" />${caption}</figure>`;
+        html += `<figure class="md-figure"><img class="md-img" src="${url}" data-raw-src="${escapeHTML(rawUrl)}" alt="${alt}" loading="lazy" decoding="async" />${caption}</figure>`;
         continue;
       }
 
@@ -1023,16 +1031,19 @@
   }
 
   function openLightbox(src, alt) {
-    if (!isSafeImageUrl(src)) return;
-    elLbImg.src = src;
+    let raw = String(src || '').trim();
+    if (BASE_PATH && raw.startsWith(`${BASE_PATH}/media/`)) raw = raw.slice(BASE_PATH.length);
+    if (!isSafeImageUrl(raw)) return;
+    const display = mediaDisplayUrl(raw);
+    elLbImg.src = display;
     elLbImg.alt = alt || '';
-    elLbCaption.textContent = alt || (LOCAL_MEDIA_URL_RE.test(src) ? src.slice('/media/'.length) : src);
-    if (LOCAL_MEDIA_URL_RE.test(src)) {
-      const filename = src.slice('/media/'.length);
-      elLbDownload.href = `${src}?download=1`;
+    elLbCaption.textContent = alt || (LOCAL_MEDIA_URL_RE.test(raw) ? raw.slice('/media/'.length) : raw);
+    if (LOCAL_MEDIA_URL_RE.test(raw)) {
+      const filename = raw.slice('/media/'.length);
+      elLbDownload.href = `${display}?download=1`;
       elLbDownload.setAttribute('download', filename);
     } else {
-      elLbDownload.href = src;
+      elLbDownload.href = raw;
       elLbDownload.removeAttribute('download');
     }
     elImgLightbox.classList.add('visible');
@@ -1052,7 +1063,8 @@
      6. SERVER API & AUTO-SAVE (INCLUDING ABOUT)
      ===================================================================== */
   async function apiFetch(url, options = {}) {
-    const res = await fetch(url, {
+    const target = url.startsWith('/api/') ? withBase(url) : url;
+    const res = await fetch(target, {
       ...options,
       headers: {
         'Content-Type': 'application/json',
@@ -1129,7 +1141,7 @@
         await loadAllFromServer({ preserveActive: true });
         showToast(t('signedOut'));
       } else if (appConfig.authMode === 'cf') {
-        window.location.href = '/api/auth/cf';
+        window.location.href = withBase('/api/auth/cf');
       } else {
         openLoginModal();
       }
@@ -1864,7 +1876,7 @@
     }
 
     elArticle.querySelectorAll('.md-img, .md-img-inline').forEach(img => {
-      img.addEventListener('click', () => openLightbox(img.getAttribute('src'), img.getAttribute('alt')));
+      img.addEventListener('click', () => openLightbox(img.dataset.rawSrc || img.getAttribute('src'), img.getAttribute('alt')));
     });
 
     elArticle.querySelectorAll('[data-plat]').forEach(btn => {
@@ -1981,7 +1993,7 @@
       for (let i = 0; i < valid.length; i++) {
         const file = valid[i];
         showToast(valid.length > 1 ? t('toastImgUploadingMany', { i: i + 1, total: valid.length }) : t('toastImgUploadingOne'));
-        const res = await fetch('/api/media', {
+        const res = await fetch(withBase('/api/media'), {
           method: 'POST',
           headers: { 'Content-Type': file.type || 'application/octet-stream' },
           body: file
@@ -2138,7 +2150,7 @@
       : `${post.date || ''}  ·  ${post.draft ? t('badgeDraft') : t('badgePublic')}  ·  ${tagsText}`;
     document.getElementById('ql-text').innerHTML = renderMarkdown(post.body);
     document.getElementById('ql-text').querySelectorAll('.md-img, .md-img-inline').forEach(img => {
-      img.addEventListener('click', () => openLightbox(img.getAttribute('src'), img.getAttribute('alt')));
+      img.addEventListener('click', () => openLightbox(img.dataset.rawSrc || img.getAttribute('src'), img.getAttribute('alt')));
     });
 
     const entries = Object.entries(post.links || {}).filter(([k, v]) => k && v);
@@ -2300,7 +2312,7 @@
   function exportPost(id) {
     const target = id || getActivePost().id;
     const a = document.createElement('a');
-    a.href = `/api/posts/${encodeURIComponent(target)}/export`;
+    a.href = withBase(`/api/posts/${encodeURIComponent(target)}/export`);
     a.download = `${target === '__about__' ? 'about' : target}.md`;
     document.body.appendChild(a);
     a.click();

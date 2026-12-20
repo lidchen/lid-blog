@@ -41,6 +41,11 @@ const HOSTS = (process.env.HOST || '127.0.0.1')
   .split(',')
   .map((s) => s.trim())
   .filter(Boolean);
+const BASE_PATH = (() => {
+  const raw = (process.env.BASE_PATH || '').trim().replace(/\/+$/, '');
+  if (!raw || raw === '/') return '';
+  return raw.startsWith('/') ? raw : `/${raw}`;
+})();
 const SITE_TITLE = (process.env.SITE_TITLE || 'lid-blog').trim() || 'lid-blog';
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
 const CF_ACCESS_TEAM_DOMAIN = (process.env.CF_ACCESS_TEAM_DOMAIN || '').trim().replace(/\/+$/, '');
@@ -563,7 +568,7 @@ function buildSessionCookie(token, maxAgeSec, secure) {
     `${SESSION_COOKIE}=${encodeURIComponent(token)}`,
     'HttpOnly',
     'SameSite=Lax',
-    'Path=/',
+    `Path=${BASE_PATH || '/'}`,
     `Max-Age=${maxAgeSec}`,
   ];
   if (secure) parts.push('Secure');
@@ -787,6 +792,7 @@ async function handleAPI(req, res, pathname) {
   if (req.method === 'GET' && pathname === '/api/config') {
     return sendJSON(res, 200, {
       siteTitle: SITE_TITLE,
+      basePath: BASE_PATH,
       authRequired: AUTH_REQUIRED,
       authMode: AUTH_MODE,
       isAdmin,
@@ -817,7 +823,7 @@ async function handleAPI(req, res, pathname) {
     const token = createSession();
     const cookie = buildSessionCookie(token, Math.floor(SESSION_TTL_MS / 1000), isRequestHttps(req));
     res.writeHead(302, {
-      Location: '/',
+      Location: `${BASE_PATH}/`,
       'Set-Cookie': cookie,
       'Cache-Control': 'no-store',
     });
@@ -1143,6 +1149,18 @@ function serveStatic(res, pathname) {
 
   if (fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
     const ext = path.extname(filePath).toLowerCase();
+    if (ext === '.html' && filePath === path.join(PUBLIC_DIR, 'index.html')) {
+      const rawHtml = fs.readFileSync(filePath, 'utf8');
+      const injected = rawHtml.replace(
+        '</head>',
+        `  <script>window.__LID_BASE__ = ${JSON.stringify(BASE_PATH)};</script>\n</head>`
+      );
+      res.writeHead(200, {
+        'Content-Type': MIME_TYPES[ext],
+        'Cache-Control': 'no-cache',
+      });
+      return res.end(injected);
+    }
     res.writeHead(200, {
       'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
       'Cache-Control': 'no-cache',
@@ -1154,8 +1172,8 @@ function serveStatic(res, pathname) {
   res.end('Not Found');
 }
 
-function serveMedia(req, res, url) {
-  const filename = url.pathname.slice('/media/'.length);
+function serveMedia(req, res, pathname, url) {
+  const filename = pathname.slice('/media/'.length);
   if (!MEDIA_NAME_RE.test(filename)) {
     res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
     return res.end('Not Found');
@@ -1194,7 +1212,19 @@ function serveMedia(req, res, url) {
 
 async function handleRequest(req, res) {
   const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
-  const pathname = url.pathname;
+  let pathname = url.pathname;
+
+  if (BASE_PATH) {
+    if (pathname === BASE_PATH) {
+      res.writeHead(302, { Location: `${BASE_PATH}/${url.search}`, 'Cache-Control': 'no-store' });
+      return res.end();
+    }
+    if (!pathname.startsWith(`${BASE_PATH}/`)) {
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+      return res.end('Not Found');
+    }
+    pathname = pathname.slice(BASE_PATH.length);
+  }
 
   try {
     if (pathname.startsWith('/api/')) {
@@ -1205,7 +1235,7 @@ async function handleRequest(req, res) {
       return res.end('Method Not Allowed');
     }
     if (pathname.startsWith('/media/')) {
-      return serveMedia(req, res, url);
+      return serveMedia(req, res, pathname, url);
     }
     return serveStatic(res, pathname);
   } catch (err) {
@@ -1222,6 +1252,6 @@ async function handleRequest(req, res) {
 for (const host of HOSTS) {
   const server = http.createServer(handleRequest);
   server.listen(PORT, host, () => {
-    console.log(`lid-blog listening at http://${host}:${PORT} (auth: ${AUTH_MODE}, content: ${CONTENT_DIR})`);
+    console.log(`lid-blog listening at http://${host}:${PORT}${BASE_PATH || '/'} (auth: ${AUTH_MODE}, content: ${CONTENT_DIR})`);
   });
 }
