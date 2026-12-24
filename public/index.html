@@ -219,14 +219,21 @@
     </div>
   </div>
 
-  <!-- Image Lightbox Overlay (Lossless Original Preview + Save) -->
+  <!-- Image Lightbox Overlay (Era-Authentic Y2K Image Viewer + Lossless Save) -->
   <div id="img-lightbox" role="dialog" aria-modal="true" data-i18n-aria-label="lbAria" aria-label="Original image preview">
     <div id="img-lightbox-panel">
+      <div class="lb-titlebar">
+        <span class="lb-title" id="lb-title"></span>
+        <button class="ql-close-btn lb-close-top" id="lb-close-top" data-i18n-title="closeBtn" type="button" title="Close">×</button>
+      </div>
       <div class="lb-stage">
         <img id="lb-img" alt="" />
       </div>
       <div class="lb-footer">
-        <span class="lb-caption" id="lb-caption"></span>
+        <div class="lb-meta">
+          <span class="lb-caption" id="lb-caption"></span>
+          <span class="lb-dims tabular" id="lb-dims"></span>
+        </div>
         <div class="lb-actions">
           <a class="silver-btn lb-download-link" id="lb-download" data-i18n="lbSave" download>Save Original</a>
           <button class="aqua-btn" id="lb-close" data-i18n="closeBtn" type="button">Close</button>

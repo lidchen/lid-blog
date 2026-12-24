@@ -183,6 +183,18 @@
       vidAltNamed: '[Video: {alt}]',
       vidShort: '[video]',
       vidShortNamed: '[video {alt}]',
+      vidPlay: 'Play',
+      vidPause: 'Pause',
+      vidStop: 'Stop',
+      vidSeek: 'Seek',
+      vidMute: 'Mute',
+      vidUnmute: 'Unmute',
+      vidVolume: 'Volume',
+      vidFullscreen: 'Fullscreen',
+      vidLoadError: 'Video failed to load',
+      vidStatusIdle: 'Ready',
+      vidStatusBuf: 'BUF {pct}%',
+      vidStatusBuffering: 'BUFFERING',
       syncedTo: 'Also on: ',
       localImagesCount: '{n} local media',
       syncImagesBtn: 'Reconcile R2 ({n})',
@@ -364,6 +376,18 @@
       vidAltNamed: '[视频：{alt}]',
       vidShort: '[视频]',
       vidShortNamed: '[视频 {alt}]',
+      vidPlay: '播放',
+      vidPause: '暂停',
+      vidStop: '停止',
+      vidSeek: '进度条',
+      vidMute: '静音',
+      vidUnmute: '取消静音',
+      vidVolume: '音量',
+      vidFullscreen: '全屏',
+      vidLoadError: '视频加载失败',
+      vidStatusIdle: '就绪',
+      vidStatusBuf: '缓冲 {pct}%',
+      vidStatusBuffering: '缓冲中',
       syncedTo: '同步：',
       localImagesCount: '{n} 个本地媒体',
       syncImagesBtn: '同步 R2 ({n})',
@@ -496,9 +520,12 @@
   const elFileImage = document.getElementById('file-image');
   const elImgLightbox = document.getElementById('img-lightbox');
   const elLbImg = document.getElementById('lb-img');
+  const elLbTitle = document.getElementById('lb-title');
   const elLbCaption = document.getElementById('lb-caption');
+  const elLbDims = document.getElementById('lb-dims');
   const elLbDownload = document.getElementById('lb-download');
   const elLbClose = document.getElementById('lb-close');
+  const elLbCloseTop = document.getElementById('lb-close-top');
   const elBrandTitle = document.getElementById('brand-title');
   const elLangBtn = document.getElementById('lang-btn');
   const elAuthBtn = document.getElementById('auth-btn');
@@ -999,7 +1026,366 @@
     return `${(n / (1024 * 1024 * 1024)).toFixed(2)} GB`;
   }
 
-  function renderInline(s) {
+  let ypSharedVolume = 1;
+  let ypSharedMuted = false;
+
+  function formatVideoTime(sec) {
+    if (!Number.isFinite(sec) || sec < 0) return '00:00';
+    const total = Math.floor(sec);
+    const h = Math.floor(total / 3600);
+    const m = Math.floor((total % 3600) / 60);
+    const s = total % 60;
+    const mm = String(m).padStart(2, '0');
+    const ss = String(s).padStart(2, '0');
+    return h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
+  }
+
+  function renderVideoPlayer(srcUrl, opts = {}) {
+    if (opts.nativeVideo) {
+      return `<video class="md-video" src="${srcUrl}" controls preload="metadata" playsinline></video>`;
+    }
+    const playLbl = escapeHTML(t('vidPlay'));
+    const stopLbl = escapeHTML(t('vidStop'));
+    const seekLbl = escapeHTML(t('vidSeek'));
+    const muteLbl = escapeHTML(t('vidMute'));
+    const volLbl = escapeHTML(t('vidVolume'));
+    const fsLbl = escapeHTML(t('vidFullscreen'));
+    const cls = opts.inline ? 'yp-shell yp-inline' : 'yp-shell';
+    return `<div class="${cls}" data-state="idle" tabindex="0">`
+      + `<div class="yp-screen">`
+      + `<video class="md-video" src="${srcUrl}" preload="metadata" playsinline></video>`
+      + `<button type="button" class="yp-overlay-play" data-yp-act="toggle" aria-label="${playLbl}"><span class="yp-overlay-tri" aria-hidden="true"></span></button>`
+      + `<div class="yp-error" hidden></div>`
+      + `</div>`
+      + `<div class="yp-deck">`
+      + `<div class="yp-transport">`
+      + `<button type="button" class="yp-btn yp-play" data-yp-act="toggle" aria-label="${playLbl}" title="${playLbl}"><span class="yp-glyph yp-glyph-play" aria-hidden="true"></span></button>`
+      + `<button type="button" class="yp-btn yp-stop" data-yp-act="stop" aria-label="${stopLbl}" title="${stopLbl}"><span class="yp-glyph yp-glyph-stop" aria-hidden="true"></span></button>`
+      + `</div>`
+      + `<div class="yp-seek-wrap">`
+      + `<div class="yp-seek" role="slider" tabindex="0" aria-label="${seekLbl}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">`
+      + `<div class="yp-seek-buf"></div>`
+      + `<div class="yp-seek-fill"></div>`
+      + `<div class="yp-seek-thumb"></div>`
+      + `</div>`
+      + `</div>`
+      + `<div class="yp-lcd">`
+      + `<span class="yp-led" aria-hidden="true"></span>`
+      + `<span class="yp-time tabular">00:00 / 00:00</span>`
+      + `</div>`
+      + `<div class="yp-vol-wrap">`
+      + `<button type="button" class="yp-btn yp-mute" data-yp-act="mute" aria-label="${muteLbl}" title="${muteLbl}"><span class="yp-vol-text">VOL</span></button>`
+      + `<div class="yp-vol" role="slider" tabindex="0" aria-label="${volLbl}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">`
+      + `<div class="yp-vol-fill"></div>`
+      + `<div class="yp-vol-thumb"></div>`
+      + `</div>`
+      + `</div>`
+      + `<button type="button" class="yp-btn yp-fs" data-yp-act="fs" aria-label="${fsLbl}" title="${fsLbl}"><span class="yp-glyph yp-glyph-fs" aria-hidden="true"></span></button>`
+      + `</div>`
+      + `</div>`;
+  }
+
+  function pauseVideosIn(container) {
+    if (!container) return;
+    container.querySelectorAll('video').forEach(v => {
+      try {
+        if (!v.paused) v.pause();
+      } catch {}
+    });
+  }
+
+  function initVideoPlayers(container) {
+    if (!container) return;
+    container.querySelectorAll('.yp-shell').forEach(shell => {
+      if (shell.dataset.ypBound === '1') return;
+      shell.dataset.ypBound = '1';
+
+      const video = shell.querySelector('video');
+      if (!video) return;
+
+      const btnPlay = shell.querySelector('.yp-play');
+      const btnStop = shell.querySelector('.yp-stop');
+      const btnMute = shell.querySelector('.yp-mute');
+      const btnFs = shell.querySelector('.yp-fs');
+      const overlayPlay = shell.querySelector('.yp-overlay-play');
+      const errBox = shell.querySelector('.yp-error');
+      const seekEl = shell.querySelector('.yp-seek');
+      const seekBuf = shell.querySelector('.yp-seek-buf');
+      const seekFill = shell.querySelector('.yp-seek-fill');
+      const seekThumb = shell.querySelector('.yp-seek-thumb');
+      const timeEl = shell.querySelector('.yp-time');
+      const volEl = shell.querySelector('.yp-vol');
+      const volFill = shell.querySelector('.yp-vol-fill');
+      const volThumb = shell.querySelector('.yp-vol-thumb');
+
+      video.volume = ypSharedVolume;
+      video.muted = ypSharedMuted;
+
+      let seeking = false;
+      let isBuffering = false;
+
+      const getBufferedRatio = () => {
+        const dur = video.duration;
+        if (!Number.isFinite(dur) || dur <= 0 || !video.buffered.length) return 0;
+        let end = 0;
+        for (let i = 0; i < video.buffered.length; i++) {
+          if (video.buffered.start(i) <= video.currentTime && video.buffered.end(i) >= video.currentTime) {
+            end = video.buffered.end(i);
+            break;
+          }
+          if (video.buffered.end(i) > end) end = video.buffered.end(i);
+        }
+        return Math.max(0, Math.min(1, end / dur));
+      };
+
+      const syncTime = (previewRatio = null) => {
+        const dur = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 0;
+        const ratio = previewRatio != null
+          ? Math.max(0, Math.min(1, previewRatio))
+          : (dur > 0 ? Math.max(0, Math.min(1, video.currentTime / dur)) : 0);
+        const pct = `${(ratio * 100).toFixed(2)}%`;
+        seekFill.style.width = pct;
+        seekThumb.style.left = pct;
+        seekEl.setAttribute('aria-valuenow', String(Math.round(ratio * 100)));
+
+        const bufRatio = getBufferedRatio();
+        seekBuf.style.width = `${(bufRatio * 100).toFixed(2)}%`;
+
+        if (isBuffering && shell.dataset.state !== 'error') {
+          timeEl.textContent = bufRatio > 0
+            ? t('vidStatusBuf', { pct: Math.round(bufRatio * 100) })
+            : t('vidStatusBuffering');
+          return;
+        }
+        const cur = previewRatio != null ? ratio * dur : video.currentTime;
+        timeEl.textContent = `${formatVideoTime(cur)} / ${formatVideoTime(dur)}`;
+      };
+
+      const syncVolume = () => {
+        const effective = video.muted ? 0 : video.volume;
+        const pct = `${Math.round(effective * 100)}%`;
+        volFill.style.width = pct;
+        volThumb.style.left = pct;
+        volEl.setAttribute('aria-valuenow', String(Math.round(effective * 100)));
+        const muteLbl = video.muted || video.volume === 0 ? t('vidUnmute') : t('vidMute');
+        btnMute.setAttribute('aria-label', muteLbl);
+        btnMute.setAttribute('title', muteLbl);
+        btnMute.classList.toggle('is-muted', video.muted || video.volume === 0);
+      };
+
+      const syncState = () => {
+        if (shell.dataset.state === 'error') return;
+        let next = 'idle';
+        if (isBuffering) {
+          next = 'buffering';
+        } else if (!video.paused && !video.ended) {
+          next = 'playing';
+        } else if (video.currentTime > 0 && !video.ended) {
+          next = 'paused';
+        }
+        shell.dataset.state = next;
+        const isPlaying = next === 'playing' || next === 'buffering';
+        const lbl = isPlaying ? t('vidPause') : t('vidPlay');
+        btnPlay.setAttribute('aria-label', lbl);
+        btnPlay.setAttribute('title', lbl);
+        overlayPlay.setAttribute('aria-label', lbl);
+        btnPlay.classList.toggle('is-playing', isPlaying);
+        syncTime();
+      };
+
+      const togglePlay = () => {
+        if (shell.dataset.state === 'error') return;
+        if (video.paused || video.ended) {
+          if (video.ended) video.currentTime = 0;
+          const p = video.play();
+          if (p && typeof p.catch === 'function') p.catch(() => {});
+        } else {
+          video.pause();
+        }
+      };
+
+      const stopPlayback = () => {
+        video.pause();
+        video.currentTime = 0;
+        isBuffering = false;
+        if (shell.dataset.state !== 'error') shell.dataset.state = 'idle';
+        btnPlay.classList.remove('is-playing');
+        btnPlay.setAttribute('aria-label', t('vidPlay'));
+        btnPlay.setAttribute('title', t('vidPlay'));
+        overlayPlay.setAttribute('aria-label', t('vidPlay'));
+        syncTime();
+      };
+
+      const toggleMute = () => {
+        if (video.muted || video.volume === 0) {
+          video.muted = false;
+          if (video.volume === 0) video.volume = 0.7;
+        } else {
+          video.muted = true;
+        }
+        ypSharedVolume = video.volume;
+        ypSharedMuted = video.muted;
+        syncVolume();
+      };
+
+      const toggleFullscreen = () => {
+        if (document.fullscreenElement === shell) {
+          document.exitFullscreen?.().catch?.(() => {});
+        } else if (shell.requestFullscreen) {
+          shell.requestFullscreen().catch(() => {
+            if (typeof video.webkitEnterFullscreen === 'function') {
+              try { video.webkitEnterFullscreen(); } catch {}
+            }
+          });
+        } else if (typeof video.webkitEnterFullscreen === 'function') {
+          try { video.webkitEnterFullscreen(); } catch {}
+        }
+      };
+
+      const bindSlider = (track, onChange, onEnd) => {
+        const ratioFromEvent = (e) => {
+          const rect = track.getBoundingClientRect();
+          if (!rect.width) return 0;
+          return Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+        };
+        track.addEventListener('pointerdown', (e) => {
+          if (e.button !== 0) return;
+          e.preventDefault();
+          track.setPointerCapture?.(e.pointerId);
+          onChange(ratioFromEvent(e), true);
+          const onMove = (ev) => onChange(ratioFromEvent(ev), false);
+          const onUp = (ev) => {
+            track.removeEventListener('pointermove', onMove);
+            track.removeEventListener('pointerup', onUp);
+            track.removeEventListener('pointercancel', onUp);
+            onEnd?.(ratioFromEvent(ev));
+          };
+          track.addEventListener('pointermove', onMove);
+          track.addEventListener('pointerup', onUp);
+          track.addEventListener('pointercancel', onUp);
+        });
+      };
+
+      bindSlider(
+        seekEl,
+        (ratio) => {
+          seeking = true;
+          syncTime(ratio);
+        },
+        (ratio) => {
+          seeking = false;
+          if (Number.isFinite(video.duration) && video.duration > 0) {
+            video.currentTime = ratio * video.duration;
+          }
+          syncTime();
+        }
+      );
+
+      bindSlider(
+        volEl,
+        (ratio) => {
+          video.volume = ratio;
+          video.muted = ratio === 0;
+          ypSharedVolume = video.volume;
+          ypSharedMuted = video.muted;
+          syncVolume();
+        }
+      );
+
+      btnPlay.addEventListener('click', togglePlay);
+      overlayPlay.addEventListener('click', togglePlay);
+      btnStop.addEventListener('click', stopPlayback);
+      btnMute.addEventListener('click', toggleMute);
+      btnFs.addEventListener('click', toggleFullscreen);
+
+      video.addEventListener('click', togglePlay);
+      video.addEventListener('dblclick', toggleFullscreen);
+
+      video.addEventListener('loadedmetadata', () => syncTime());
+      video.addEventListener('durationchange', () => syncTime());
+      video.addEventListener('timeupdate', () => { if (!seeking) syncTime(); });
+      video.addEventListener('progress', () => syncTime());
+      video.addEventListener('play', () => { isBuffering = false; syncState(); });
+      video.addEventListener('pause', () => { isBuffering = false; syncState(); });
+      video.addEventListener('playing', () => { isBuffering = false; syncState(); });
+      video.addEventListener('waiting', () => { isBuffering = true; syncState(); });
+      video.addEventListener('canplay', () => { isBuffering = false; syncState(); });
+      video.addEventListener('ended', () => { isBuffering = false; syncState(); });
+      video.addEventListener('volumechange', () => syncVolume());
+      video.addEventListener('error', () => {
+        isBuffering = false;
+        shell.dataset.state = 'error';
+        errBox.hidden = false;
+        errBox.textContent = t('vidLoadError');
+        timeEl.textContent = 'ERR';
+      });
+
+      seekEl.addEventListener('keydown', (e) => {
+        if (!Number.isFinite(video.duration) || video.duration <= 0) return;
+        if (e.key === 'ArrowRight') {
+          e.preventDefault();
+          e.stopPropagation();
+          video.currentTime = Math.min(video.duration, video.currentTime + 5);
+          syncTime();
+        } else if (e.key === 'ArrowLeft') {
+          e.preventDefault();
+          e.stopPropagation();
+          video.currentTime = Math.max(0, video.currentTime - 5);
+          syncTime();
+        }
+      });
+
+      volEl.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
+          e.preventDefault();
+          e.stopPropagation();
+          video.muted = false;
+          video.volume = Math.min(1, video.volume + 0.1);
+          ypSharedVolume = video.volume;
+          ypSharedMuted = video.muted;
+          syncVolume();
+        } else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
+          e.preventDefault();
+          e.stopPropagation();
+          video.volume = Math.max(0, video.volume - 0.1);
+          if (video.volume === 0) video.muted = true;
+          ypSharedVolume = video.volume;
+          ypSharedMuted = video.muted;
+          syncVolume();
+        }
+      });
+
+      shell.addEventListener('keydown', (e) => {
+        if (e.key === ' ' || e.key === 'Spacebar') {
+          const isBtn = e.target.closest('button');
+          if (isBtn) {
+            e.stopPropagation();
+            return;
+          }
+          if (!state.qlOpen || e.target.closest('[role="slider"]')) {
+            e.preventDefault();
+            e.stopPropagation();
+            togglePlay();
+          }
+        } else if (e.key === 'ArrowRight' && e.target === shell && Number.isFinite(video.duration) && video.duration > 0) {
+          e.preventDefault();
+          e.stopPropagation();
+          video.currentTime = Math.min(video.duration, video.currentTime + 5);
+          syncTime();
+        } else if (e.key === 'ArrowLeft' && e.target === shell && Number.isFinite(video.duration) && video.duration > 0) {
+          e.preventDefault();
+          e.stopPropagation();
+          video.currentTime = Math.max(0, video.currentTime - 5);
+          syncTime();
+        }
+      });
+
+      syncVolume();
+      syncTime();
+    });
+  }
+
+  function renderInline(s, opts = {}) {
     return escapeHTML(s)
       .replace(/`([^`]+)`/g, '<code>$1</code>')
       .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
@@ -1007,14 +1393,15 @@
         if (!isSafeImageUrl(url)) return match;
         const display = mediaDisplayUrl(url);
         if (isVideoUrl(url)) {
-          return `<video class="md-video" src="${display}" controls preload="metadata" playsinline></video>`;
+          return renderVideoPlayer(display, { inline: true, nativeVideo: !!opts.nativeVideo });
         }
-        return `<img class="md-img-inline" src="${display}" data-raw-src="${url}" alt="${alt}" loading="lazy" decoding="async" />`;
+        const loadingAttr = opts.eagerMedia ? 'eager' : 'lazy';
+        return `<img class="md-img-inline" src="${display}" data-raw-src="${url}" alt="${alt}" loading="${loadingAttr}" decoding="async" />`;
       })
       .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
   }
 
-  function renderMarkdown(md) {
+  function renderMarkdown(md, opts = {}) {
     const lines = String(md || '').split('\n');
     let html = '';
     let inCode = false;
@@ -1059,34 +1446,35 @@
         const caption = alt ? `<figcaption>${alt}</figcaption>` : '';
         if (isVideoUrl(rawUrl)) {
           const vUrl = escapeHTML(mediaDisplayUrl(rawUrl));
-          html += `<figure class="md-figure md-video-figure"><video class="md-video" src="${vUrl}" controls preload="metadata" playsinline></video>${caption}</figure>`;
+          html += `<figure class="md-figure md-video-figure">${renderVideoPlayer(vUrl, { nativeVideo: !!opts.nativeVideo })}${caption}</figure>`;
         } else {
           const url = escapeHTML(mediaDisplayUrl(rawUrl));
-          html += `<figure class="md-figure"><img class="md-img" src="${url}" data-raw-src="${escapeHTML(rawUrl)}" alt="${alt}" loading="lazy" decoding="async" />${caption}</figure>`;
+          const loadingAttr = opts.eagerMedia ? 'eager' : 'lazy';
+          html += `<figure class="md-figure"><img class="md-img" src="${url}" data-raw-src="${escapeHTML(rawUrl)}" alt="${alt}" loading="${loadingAttr}" decoding="async" />${caption}</figure>`;
         }
         continue;
       }
 
       if (line.startsWith('## ')) {
         closeLists();
-        html += `<h2>${renderInline(line.slice(3))}</h2>`;
+        html += `<h2>${renderInline(line.slice(3), opts)}</h2>`;
       } else if (line.startsWith('### ')) {
         closeLists();
-        html += `<h3>${renderInline(line.slice(4))}</h3>`;
+        html += `<h3>${renderInline(line.slice(4), opts)}</h3>`;
       } else if (line.startsWith('> ')) {
         closeLists();
-        html += `<blockquote>${renderInline(line.slice(2))}</blockquote>`;
+        html += `<blockquote>${renderInline(line.slice(2), opts)}</blockquote>`;
       } else if (/^[-*]\s+/.test(line)) {
         if (inOl) { html += '</ol>'; inOl = false; }
         if (!inUl) { html += '<ul>'; inUl = true; }
-        html += `<li>${renderInline(line.replace(/^[-*]\s+/, ''))}</li>`;
+        html += `<li>${renderInline(line.replace(/^[-*]\s+/, ''), opts)}</li>`;
       } else if (/^\d+\.\s+/.test(line)) {
         if (inUl) { html += '</ul>'; inUl = false; }
         if (!inOl) { html += '<ol>'; inOl = true; }
-        html += `<li>${renderInline(line.replace(/^\d+\.\s+/, ''))}</li>`;
+        html += `<li>${renderInline(line.replace(/^\d+\.\s+/, ''), opts)}</li>`;
       } else {
         closeLists();
-        html += `<p>${renderInline(line)}</p>`;
+        html += `<p>${renderInline(line, opts)}</p>`;
       }
     }
     closeLists();
@@ -1163,11 +1551,18 @@
     if (BASE_PATH && raw.startsWith(`${BASE_PATH}/media/`)) raw = raw.slice(BASE_PATH.length);
     if (!isSafeImageUrl(raw)) return;
     const display = mediaDisplayUrl(raw);
+    const filename = LOCAL_MEDIA_URL_RE.test(raw) ? raw.slice('/media/'.length) : raw;
+    if (elLbTitle) elLbTitle.textContent = alt || filename;
+    elLbCaption.textContent = filename;
+    if (elLbDims) elLbDims.textContent = '';
+    elLbImg.onload = () => {
+      if (elLbDims && elLbImg.naturalWidth && elLbImg.naturalHeight) {
+        elLbDims.textContent = `${elLbImg.naturalWidth} × ${elLbImg.naturalHeight}`;
+      }
+    };
     elLbImg.src = display;
     elLbImg.alt = alt || '';
-    elLbCaption.textContent = alt || (LOCAL_MEDIA_URL_RE.test(raw) ? raw.slice('/media/'.length) : raw);
     if (LOCAL_MEDIA_URL_RE.test(raw)) {
-      const filename = raw.slice('/media/'.length);
       elLbDownload.href = `${display}?download=1`;
       elLbDownload.setAttribute('download', filename);
     } else {
@@ -1179,10 +1574,13 @@
 
   function closeLightbox() {
     elImgLightbox.classList.remove('visible');
+    elLbImg.onload = null;
     elLbImg.removeAttribute('src');
+    if (elLbDims) elLbDims.textContent = '';
   }
 
   elLbClose.addEventListener('click', closeLightbox);
+  if (elLbCloseTop) elLbCloseTop.addEventListener('click', closeLightbox);
   elImgLightbox.addEventListener('click', e => {
     if (e.target === elImgLightbox) closeLightbox();
   });
@@ -1886,7 +2284,7 @@
         if (isVideoUrl(url)) return '';
         return `![${alt}](${absOrigin}${url})`;
       });
-      const richHtml = renderMarkdown(absBody);
+      const richHtml = renderMarkdown(absBody, { nativeVideo: true });
       copyRichToClipboard(richHtml, stripMarkdownToPlain(post));
       showToast(t('toastCopiedRich'));
     }
@@ -1961,6 +2359,7 @@
       </section>
     `;
 
+    pauseVideosIn(elArticle);
     elArticle.innerHTML = `
       <h1 class="article-title">${escapeHTML(post.title || t('untitled'))}</h1>
       <div class="article-meta">
@@ -1972,6 +2371,7 @@
       <div class="md-body">${renderMarkdown(post.body)}</div>
       ${distHTML}
     `;
+    initVideoPlayers(elArticle);
 
     if (animate) {
       elArticle.classList.remove('is-entering');
@@ -2459,8 +2859,11 @@
     document.getElementById('ql-meta').textContent = post.isAbout
       ? `${post.date || ''}  ·  content/about.md`
       : `${post.date || ''}  ·  ${post.draft ? t('badgeDraft') : t('badgePublic')}  ·  ${tagsText}`;
-    document.getElementById('ql-text').innerHTML = renderMarkdown(post.body);
-    document.getElementById('ql-text').querySelectorAll('.md-img, .md-img-inline').forEach(img => {
+    const qlText = document.getElementById('ql-text');
+    pauseVideosIn(qlText);
+    qlText.innerHTML = renderMarkdown(post.body, { eagerMedia: true });
+    initVideoPlayers(qlText);
+    qlText.querySelectorAll('.md-img, .md-img-inline').forEach(img => {
       img.addEventListener('click', () => openLightbox(img.dataset.rawSrc || img.getAttribute('src'), img.getAttribute('alt')));
     });
 
@@ -2497,6 +2900,9 @@
     renderPaper(false);
     populateQuickLook(post);
 
+    const qlBody = document.getElementById('ql-body');
+    if (qlBody) qlBody.scrollTop = 0;
+
     const sourceRect = getRowRectById(id);
     elQlBackdrop.classList.add('visible');
     elQlPanel.style.transition = 'none';
@@ -2505,20 +2911,27 @@
 
     const targetRect = elQlPanel.getBoundingClientRect();
     if (sourceRect) {
-      const dx = (sourceRect.left + sourceRect.width / 2) - (targetRect.left + targetRect.width / 2);
-      const dy = (sourceRect.top + sourceRect.height / 2) - (targetRect.top + targetRect.height / 2);
-      const sx = Math.max(0.25, sourceRect.width / targetRect.width);
-      const sy = Math.max(0.08, sourceRect.height / targetRect.height);
-      elQlPanel.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`;
-      elQlPanel.style.opacity = '0.25';
+      // Gentle uniform drift & scale: eliminates anisotropic text/image squash and overshoot jump
+      const dx = ((sourceRect.left + sourceRect.width / 2) - (targetRect.left + targetRect.width / 2)) * 0.16;
+      const dy = ((sourceRect.top + sourceRect.height / 2) - (targetRect.top + targetRect.height / 2)) * 0.16;
+      elQlPanel.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) scale(0.94)`;
+      elQlPanel.style.opacity = '0';
+    } else {
+      elQlPanel.style.transform = 'scale(0.95)';
+      elQlPanel.style.opacity = '0';
     }
 
+    // Commit initial frame before transitioning to avoid single-frame jump/twitch
+    void elQlPanel.offsetHeight;
+
     requestAnimationFrame(() => {
-      state.qlOpen = true;
-      elQlBackdrop.classList.add('open');
-      elQlPanel.style.transition = 'transform 260ms cubic-bezier(0.2, 1.04, 0.28, 1), opacity 180ms ease';
-      elQlPanel.style.transform = 'translate3d(0, 0, 0) scale(1, 1)';
-      elQlPanel.style.opacity = '1';
+      requestAnimationFrame(() => {
+        state.qlOpen = true;
+        elQlBackdrop.classList.add('open');
+        elQlPanel.style.transition = 'transform 190ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms ease';
+        elQlPanel.style.transform = 'translate3d(0, 0, 0) scale(1)';
+        elQlPanel.style.opacity = '1';
+      });
     });
   }
 
@@ -2527,6 +2940,7 @@
     state.qlOpen = false;
     state.armedDeleteId = null;
 
+    pauseVideosIn(document.getElementById('ql-text'));
     // Sync background selection & 3rd column once on close (keeps stepping distraction-free)
     if (state.qlId && getPostById(state.qlId) && state.activeId !== state.qlId) {
       state.activeId = state.qlId;
@@ -2549,16 +2963,14 @@
     const panelRect = elQlPanel.getBoundingClientRect();
 
     elQlBackdrop.classList.remove('open');
-    elQlPanel.style.transition = 'transform 220ms cubic-bezier(0.32, 0, 0.4, 1), opacity 180ms ease';
+    elQlPanel.style.transition = 'transform 160ms cubic-bezier(0.32, 0, 0.4, 1), opacity 140ms ease';
     if (targetRowRect) {
-      const dx = (targetRowRect.left + targetRowRect.width / 2) - (panelRect.left + panelRect.width / 2);
-      const dy = (targetRowRect.top + targetRowRect.height / 2) - (panelRect.top + panelRect.height / 2);
-      const sx = Math.max(0.25, targetRowRect.width / panelRect.width);
-      const sy = Math.max(0.08, targetRowRect.height / panelRect.height);
-      elQlPanel.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`;
+      const dx = ((targetRowRect.left + targetRowRect.width / 2) - (panelRect.left + panelRect.width / 2)) * 0.14;
+      const dy = ((targetRowRect.top + targetRowRect.height / 2) - (panelRect.top + panelRect.height / 2)) * 0.14;
+      elQlPanel.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) scale(0.95)`;
       elQlPanel.style.opacity = '0';
     } else {
-      elQlPanel.style.transform = 'scale(0.92)';
+      elQlPanel.style.transform = 'scale(0.96)';
       elQlPanel.style.opacity = '0';
     }
 
