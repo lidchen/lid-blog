@@ -1224,7 +1224,9 @@ body.is-resizing #list-col {
   min-width: 154px;
   display: flex;
   align-items: center;
-  padding: 0 10px;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 0 8px;
   border-top: 1px solid var(--statusbar-border);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.72);
   background: var(--sidebar-footer-bg);
@@ -1232,13 +1234,14 @@ body.is-resizing #list-col {
 
 .sidebar-import-btn {
   height: 20px;
-  padding: 0 8px;
+  padding: 0 7px;
   border: 1px solid transparent;
   border-radius: var(--ctrl-radius);
   background: transparent;
   color: var(--ink-1);
   font-size: 11px;
   font-weight: 600;
+  white-space: nowrap;
   text-shadow: var(--statusbar-text-shadow);
   cursor: pointer;
   transition: background 120ms ease, border-color 120ms ease;
@@ -1892,7 +1895,18 @@ body.is-resizing #list-col {
   color: var(--ink-3);
 }
 
-#ql-body .md-img {
+.md-video {
+  display: block;
+  max-width: 100%;
+  max-height: 480px;
+  margin: 0 auto;
+  border-radius: var(--pre-radius);
+  border: 1px solid var(--code-border);
+  background: #000000;
+}
+
+#ql-body .md-img,
+#ql-body .md-video {
   max-height: 360px;
   object-fit: contain;
 }
@@ -2661,6 +2675,211 @@ body.is-resizing #list-col {
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
+}
+
+/* Admin Media Cleanup Modal */
+#gc-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(8, 16, 28, 0.56);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  z-index: 185;
+}
+
+#gc-backdrop.visible {
+  display: flex;
+}
+
+#gc-panel {
+  width: min(92vw, 520px);
+  max-height: 78vh;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 18px 20px 16px;
+  background: var(--ql-panel-bg);
+  -webkit-backdrop-filter: var(--chrome-blur);
+  backdrop-filter: var(--chrome-blur);
+  border: 1px solid var(--ql-panel-border);
+  border-radius: var(--ql-panel-radius);
+  box-shadow: 0 20px 56px rgba(0, 0, 0, 0.36);
+}
+
+.gc-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.gc-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.gc-list {
+  max-height: 280px;
+  overflow-y: auto;
+  border: 1px solid var(--subbar-border);
+  border-radius: var(--input-radius);
+  background: #ffffff;
+  color: var(--ink-1);
+  padding: 6px 8px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.gc-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 2px;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+}
+
+.gc-row-ref {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
+}
+
+.gc-row-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.gc-ref-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-ui);
+}
+
+.gc-ref-link {
+  border: 1px solid var(--pill-border);
+  background: var(--pill-bg);
+  color: var(--ink-2);
+  border-radius: var(--pill-radius);
+  padding: 1px 6px;
+  font-size: 10.5px;
+  cursor: pointer;
+}
+
+.gc-ref-link:hover {
+  border-color: var(--accent);
+  color: var(--accent-deep);
+}
+
+.gc-copy-btn {
+  border: 1px solid var(--pill-border);
+  background: transparent;
+  color: var(--ink-3);
+  border-radius: var(--pill-radius);
+  padding: 0 5px;
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.gc-copy-btn:hover {
+  color: var(--ink-1);
+  border-color: var(--accent);
+}
+
+/* Current Post Attachments Bar (Read View) */
+.post-media-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--meta-divider);
+}
+
+.post-media-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 7px;
+  border-radius: var(--pill-radius);
+  background: var(--pill-bg);
+  border: 1px solid var(--pill-border);
+  font-size: 11px;
+  color: var(--ink-2);
+  max-width: 100%;
+}
+
+.post-media-kind {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  color: var(--ink-3);
+  text-transform: uppercase;
+}
+
+.post-media-label {
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.post-media-action {
+  border: none;
+  background: transparent;
+  color: var(--link);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 0 2px;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.post-media-action:hover {
+  color: var(--link-hover);
+  text-decoration: underline;
+}
+
+.gc-row:last-child {
+  border-bottom: none;
+}
+
+.gc-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gc-size {
+  flex: 0 0 auto;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.gc-empty {
+  color: var(--ink-3);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  padding: 6px 2px;
+}
+
+.gc-blocked {
+  color: var(--danger);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  padding: 4px 2px;
 }
 
 /* Era-Authentic Toast (Aero Frosted Bar / Leopard HUD Pill / Platinum Plaque) */

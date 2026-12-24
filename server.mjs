@@ -72,9 +72,64 @@ const sessions = new Map(); // sha256(token) -> expiresAt
 const loginAttempts = new Map(); // ip -> { count, resetAt }
 let cfJwksCache = { keys: [], fetchedAt: 0 };
 
-const MEDIA_MAX_BYTES = 25 * 1024 * 1024;
-const MEDIA_NAME_RE = /^[a-f0-9]{16}\.(png|jpg|webp|gif|avif)$/;
-const MEDIA_REF_RE = /\/media\/([a-f0-9]{16}\.(?:png|jpg|webp|gif|avif))/g;
+const MEDIA_MAX_BYTES = (() => {
+  const n = Number(process.env.MEDIA_MAX_BYTES);
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 500 * 1024 * 1024;
+})();
+const UPLOAD_CHUNK_BYTES = (() => {
+  const n = Number(process.env.MEDIA_CHUNK_BYTES);
+  if (Number.isFinite(n) && n >= 64 * 1024 && n <= 64 * 1024 * 1024) return Math.floor(n);
+  return 16 * 1024 * 1024;
+})();
+const UPLOAD_STALE_MS = 24 * 60 * 60 * 1000;
+const GC_GRACE_MS = (() => {
+  const n = Number(process.env.MEDIA_GC_GRACE_MS);
+  return Number.isFinite(n) && n >= 0 ? Math.floor(n) : 10 * 60 * 1000;
+})();
+const UPLOADS_DIR = path.join(MEDIA_DIR, '.uploads');
+const TRASH_MEDIA_DIR = path.join(TRASH_DIR, 'media');
+const MANIFEST_FILE = path.join(CONTENT_DIR, '.media-manifest.json');
+
+const ALLOWED_MEDIA_EXTS = {
+  png: { ext: 'png', contentType: 'image/png', isVideo: false },
+  jpg: { ext: 'jpg', contentType: 'image/jpeg', isVideo: false },
+  jpeg: { ext: 'jpg', contentType: 'image/jpeg', isVideo: false },
+  webp: { ext: 'webp', contentType: 'image/webp', isVideo: false },
+  gif: { ext: 'gif', contentType: 'image/gif', isVideo: false },
+  avif: { ext: 'avif', contentType: 'image/avif', isVideo: false },
+  mp4: { ext: 'mp4', contentType: 'video/mp4', isVideo: true },
+  webm: { ext: 'webm', contentType: 'video/webm', isVideo: true },
+  mov: { ext: 'mov', contentType: 'video/quicktime', isVideo: true },
+};
+const CONTENT_TYPE_TO_EXT = {
+  'image/png': 'png',
+  'image/jpeg': 'jpg',
+  'image/webp': 'webp',
+  'image/gif': 'gif',
+  'image/avif': 'avif',
+  'video/mp4': 'mp4',
+  'video/webm': 'webm',
+  'video/quicktime': 'mov',
+};
+const VIDEO_EXT_RE = /\.(mp4|webm|mov)$/i;
+const MEDIA_NAME_RE = /^[a-f0-9]{16}(?:[a-f0-9]{48})?\.(png|jpg|webp|gif|avif|mp4|webm|mov)$/;
+const LEGACY_MEDIA_NAME_RE = /^[a-f0-9]{16}\.(png|jpg|webp|gif|avif|mp4|webm|mov)$/;
+const MEDIA_REF_RE = /\/media\/([a-f0-9]{16}(?:[a-f0-9]{48})?\.(?:png|jpg|webp|gif|avif|mp4|webm|mov))/g;
+const UPLOAD_ID_RE = /^[a-f0-9]{32}$/;
+
+const activeUploads = new Map(); // uploadId -> session (backed by .uploads/<id>.json + .part)
+const legacyFileHashCache = new Map(); // legacyFilename -> { size, mtimeMs, fullHash, ext }
+let lastManifestDigest = '';
+const mediaIndex = {
+  publishedMediaSet: new Set(),
+  publishedRefCount: new Map(),
+  allMediaSet: new Set(),
+  trashMediaSet: new Set(),
+  refsByFile: new Map(), // filename -> [{ id, title, draft, isAbout, inTrash }]
+  parseErrors: [],
+  legacyHashToFile: new Map(), // `${fullHash}.${ext}` -> legacyFilename
+  rebuiltAt: 0,
+};
 
 fs.mkdirSync(POSTS_DIR, { recursive: true });
 fs.mkdirSync(MEDIA_DIR, { recursive: true });
@@ -92,6 +147,9 @@ const MIME_TYPES = {
   '.webp': 'image/webp',
   '.gif': 'image/gif',
   '.avif': 'image/avif',
+  '.mp4': 'video/mp4',
+  '.webm': 'video/webm',
+  '.mov': 'video/quicktime',
   '.ico': 'image/x-icon',
   '.md': 'text/markdown; charset=utf-8',
   '.txt': 'text/plain; charset=utf-8',
@@ -114,9 +172,7 @@ function unquoteYAML(raw) {
   if (s.length >= 2 && s.startsWith('"') && s.endsWith('"')) {
     return s
       .slice(1, -1)
-      .replace(/\\n/g, '\n')
-      .replace(/\\"/g, '"')
-      .replace(/\\\\/g, '\\');
+      .replace(/\\([\\n"])/g, (_, c) => (c === 'n' ? '\n' : c));
   }
   if (s.length >= 2 && s.startsWith("'") && s.endsWith("'")) {
     return s.slice(1, -1).replace(/''/g, "'");
@@ -129,12 +185,42 @@ function quoteYAML(value) {
   if (!s) return '""';
   const needsQuote =
     /^\s|\s$/.test(s) ||
-    /[:#[\]{}&*!|>'"%@`]/.test(s) ||
+    /[:#[\]{}&*!|>'"%@`,，]/.test(s) ||
     /^(true|false|null|yes|no|on|off|~)$/i.test(s) ||
     /^-?\d+(\.\d+)?$/.test(s) ||
     s.includes('\n');
   if (!needsQuote) return s;
   return `"${s.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n')}"`;
+}
+
+function parseInlineTagList(inner) {
+  const out = [];
+  let cur = '';
+  let inSingle = false;
+  let inDouble = false;
+  for (let i = 0; i < inner.length; i++) {
+    const ch = inner[i];
+    if (ch === '\\' && inDouble && i + 1 < inner.length) {
+      cur += ch + inner[++i];
+      continue;
+    }
+    if (ch === "'" && !inDouble) {
+      inSingle = !inSingle;
+      cur += ch;
+    } else if (ch === '"' && !inSingle) {
+      inDouble = !inDouble;
+      cur += ch;
+    } else if ((ch === ',' || ch === '，') && !inSingle && !inDouble) {
+      const val = unquoteYAML(cur);
+      if (val) out.push(val);
+      cur = '';
+    } else {
+      cur += ch;
+    }
+  }
+  const last = unquoteYAML(cur);
+  if (last) out.push(last);
+  return out;
 }
 
 function quoteYAMLKey(key) {
@@ -191,34 +277,48 @@ function serializeMarkdown(post) {
   return lines.join('\n');
 }
 
-function parseMarkdown(raw, fallbackId = 'untitled') {
+function parseMarkdown(raw, fallbackId = 'untitled', { isAbout = false } = {}) {
   const text = String(raw || '').replace(/\r\n/g, '\n');
   let title = fallbackId;
   let date = todayISO();
   let tags = [];
-  let draft = false;
+  let draft = isAbout ? false : true; // fail-closed: private unless explicitly draft: false
   const links = {};
   let body = text;
+  let parseError = null;
+  let sawDraft = false;
 
-  if (text.startsWith('---\n')) {
-    const endIdx = text.indexOf('\n---', 4);
-    if (endIdx !== -1) {
-      const fmLines = text.slice(4, endIdx).split('\n');
-      const after = text.slice(endIdx + 4);
+  if (!text.startsWith('---\n')) {
+    if (!isAbout) {
+      parseError = 'Missing frontmatter';
+    }
+  } else {
+    const closeMatch = text.slice(4).match(/(?:^|\n)---(?=\n|$)/);
+    if (!closeMatch) {
+      parseError = 'Unterminated frontmatter';
+      draft = true;
+    } else {
+      const fmRaw = text.slice(4, 4 + closeMatch.index);
+      const fmLines = fmRaw ? fmRaw.split('\n') : [];
+      const afterIdx = 4 + closeMatch.index + closeMatch[0].length;
+      const after = text.slice(afterIdx);
       const newlineAfter = after.startsWith('\n') ? after.slice(1) : after;
       body = newlineAfter.replace(/^\n/, '');
 
       let section = null; // 'links' | 'tags' | null
       for (const line of fmLines) {
-        if (!line.trim()) continue;
+        const trimmed = line.trim();
+        if (!trimmed || trimmed.startsWith('#')) continue;
 
         if (section === 'links') {
           if (/^\s+\S/.test(line)) {
-            const pair = splitKeyValue(line.trim());
+            const pair = splitKeyValue(trimmed);
             if (pair) {
               const k = unquoteYAML(pair[0]);
               const v = unquoteYAML(pair[1]);
               if (k && v) links[k] = v;
+            } else {
+              parseError = parseError || 'Malformed frontmatter link entry';
             }
             continue;
           }
@@ -235,7 +335,10 @@ function parseMarkdown(raw, fallbackId = 'untitled') {
         }
 
         const pair = splitKeyValue(line);
-        if (!pair) continue;
+        if (!pair) {
+          parseError = parseError || 'Malformed frontmatter line';
+          continue;
+        }
         const key = pair[0].trim();
         const val = pair[1].trim();
 
@@ -245,28 +348,41 @@ function parseMarkdown(raw, fallbackId = 'untitled') {
           const d = unquoteYAML(val).slice(0, 10);
           if (/^\d{4}-\d{2}-\d{2}$/.test(d)) date = d;
         } else if (key === 'draft') {
-          draft = unquoteYAML(val).toLowerCase() === 'true';
+          sawDraft = true;
+          const v = unquoteYAML(val).toLowerCase();
+          if (v === 'false') {
+            draft = false;
+          } else if (v === 'true') {
+            draft = true;
+          } else {
+            draft = true;
+            parseError = parseError || `Invalid draft value: ${val}`;
+          }
         } else if (key === 'tags') {
           if (!val) {
             section = 'tags';
             tags = [];
           } else {
             const inner = val.replace(/^\[|\]$/g, '').trim();
-            tags = inner
-              ? inner
-                  .split(/[,，]/)
-                  .map((s) => unquoteYAML(s))
-                  .filter(Boolean)
-              : [];
+            tags = inner ? parseInlineTagList(inner) : [];
           }
         } else if (key === 'links') {
           section = 'links';
         }
       }
+
+      if (!isAbout && !sawDraft) {
+        draft = true;
+        parseError = parseError || 'Missing draft frontmatter field';
+      }
     }
   }
 
-  return { title, date, tags, draft, links, body };
+  if (parseError && !isAbout) {
+    draft = true;
+  }
+
+  return { title, date, tags, draft, links, body, parseError };
 }
 
 function sanitizePostPayload(input, fallback = {}) {
@@ -288,7 +404,9 @@ function sanitizePostPayload(input, fallback = {}) {
     );
   }
 
-  const draft = typeof input.draft === 'boolean' ? input.draft : Boolean(fallback.draft);
+  const draft = typeof input.draft === 'boolean'
+    ? input.draft
+    : (fallback.draft !== undefined ? Boolean(fallback.draft) : true);
 
   const links = {};
   const rawLinks = input.links && typeof input.links === 'object' && !Array.isArray(input.links)
@@ -305,26 +423,41 @@ function sanitizePostPayload(input, fallback = {}) {
   return { title, date, tags, draft, links, body };
 }
 
-function slugify(name) {
-  const ascii = String(name || '')
-    .replace(/\.(md|markdown|txt)$/i, '')
-    .toLowerCase()
-    .trim()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 64);
-  if (ascii && ID_RE.test(ascii)) return ascii;
-  return `p-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`;
+function generateUniquePostId(dateStr) {
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(dateStr || '') ? dateStr : todayISO();
+  for (let i = 0; i < 32; i++) {
+    const candidate = `${date}-${crypto.randomBytes(4).toString('hex')}`;
+    if (!fs.existsSync(path.join(POSTS_DIR, `${candidate}.md`))) return candidate;
+  }
+  return `${date}-${Date.now().toString(36)}-${crypto.randomBytes(3).toString('hex')}`;
 }
 
-function uniqueId(preferred) {
-  let base = slugify(preferred);
-  let candidate = base;
-  let n = 2;
-  while (fs.existsSync(path.join(POSTS_DIR, `${candidate}.md`))) {
-    candidate = `${base}-${n++}`;
+function sanitizeDownloadBaseName(raw, fallback = 'file') {
+  const cleaned = String(raw || '')
+    .normalize('NFC')
+    .replace(/[\r\n\t\0]/g, ' ')
+    .replace(/[\\/:*?"<>|]/g, '-')
+    .replace(/\s+/g, ' ')
+    .replace(/^\.+|\.+$/g, '')
+    .trim();
+  if (!cleaned) return fallback;
+  // Cap at ~100 UTF-8 bytes to stay safely below filesystem limits
+  let out = '';
+  let bytes = 0;
+  for (const ch of cleaned) {
+    const b = Buffer.byteLength(ch, 'utf8');
+    if (bytes + b > 100) break;
+    out += ch;
+    bytes += b;
   }
-  return candidate;
+  return out.trim().replace(/^\.+|\.+$/g, '') || fallback;
+}
+
+function buildContentDisposition(readableBase, extWithDot, asciiFallback) {
+  const safeFallback = String(asciiFallback || `download${extWithDot}`).replace(/[^a-zA-Z0-9._-]/g, '_');
+  const fullName = `${sanitizeDownloadBaseName(readableBase, path.basename(safeFallback, extWithDot))}${extWithDot}`;
+  const encoded = encodeURIComponent(fullName).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+  return `attachment; filename="${safeFallback}"; filename*=UTF-8''${encoded}`;
 }
 
 function postPathFor(id) {
@@ -344,54 +477,127 @@ function atomicWrite(filePath, content) {
   fs.renameSync(tmp, filePath);
 }
 
-function atomicWriteBuffer(filePath, buffer) {
-  fs.mkdirSync(path.dirname(filePath), { recursive: true });
-  const tmp = path.join(
-    path.dirname(filePath),
-    `.tmp-${process.pid}-${crypto.randomBytes(4).toString('hex')}`
-  );
-  fs.writeFileSync(tmp, buffer);
-  fs.renameSync(tmp, filePath);
+function resolveDeclaredMediaType(filename, contentType = '') {
+  const rawExt = path.extname(String(filename || '').trim()).toLowerCase().replace(/^\./, '');
+  if (rawExt) {
+    if (rawExt === 'svg') return null;
+    return ALLOWED_MEDIA_EXTS[rawExt] || null;
+  }
+  const ct = String(contentType || '').split(';')[0].trim().toLowerCase();
+  if (!ct || ct === 'image/svg+xml') return null;
+  const extFromCt = CONTENT_TYPE_TO_EXT[ct];
+  return extFromCt ? ALLOWED_MEDIA_EXTS[extFromCt] : null;
 }
 
-function detectImageType(buf) {
+function detectMediaType(buf, claimedExt = '') {
   if (!Buffer.isBuffer(buf) || buf.length < 12) return null;
+  // Explicitly reject text/XML/SVG/HTML signatures
+  const headText = buf.subarray(0, Math.min(buf.length, 64)).toString('utf8').trimStart().toLowerCase();
+  if (
+    headText.startsWith('<svg') ||
+    headText.startsWith('<?xml') ||
+    headText.startsWith('<!doctype') ||
+    headText.startsWith('<html') ||
+    headText.startsWith('<script')
+  ) {
+    return null;
+  }
+  // PNG
   if (
     buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47 &&
     buf[4] === 0x0d && buf[5] === 0x0a && buf[6] === 0x1a && buf[7] === 0x0a
   ) {
-    return { ext: 'png', contentType: 'image/png' };
+    return ALLOWED_MEDIA_EXTS.png;
   }
+  // JPEG
   if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
-    return { ext: 'jpg', contentType: 'image/jpeg' };
+    return ALLOWED_MEDIA_EXTS.jpg;
   }
+  // GIF
   const head6 = buf.toString('ascii', 0, 6);
   if (head6 === 'GIF87a' || head6 === 'GIF89a') {
-    return { ext: 'gif', contentType: 'image/gif' };
+    return ALLOWED_MEDIA_EXTS.gif;
   }
+  // WebP
   if (buf.toString('ascii', 0, 4) === 'RIFF' && buf.toString('ascii', 8, 12) === 'WEBP') {
-    return { ext: 'webp', contentType: 'image/webp' };
+    return ALLOWED_MEDIA_EXTS.webp;
   }
+  // WebM (EBML header + webm docType)
+  if (buf[0] === 0x1a && buf[1] === 0x45 && buf[2] === 0xdf && buf[3] === 0xa3) {
+    if (buf.subarray(0, Math.min(buf.length, 64)).includes(Buffer.from('webm'))) {
+      return ALLOWED_MEDIA_EXTS.webm;
+    }
+    return null;
+  }
+  // ISO Base Media (AVIF / MP4 / MOV)
   if (buf.toString('ascii', 4, 8) === 'ftyp') {
-    const brandSlice = buf.toString('ascii', 8, Math.min(buf.length, 32));
-    if (brandSlice.includes('avif') || brandSlice.includes('avis')) {
-      return { ext: 'avif', contentType: 'image/avif' };
+    const boxSize = Math.min(buf.length, Math.max(12, buf.readUInt32BE(0)));
+    const majorBrand = buf.toString('ascii', 8, 12);
+    const brands = [majorBrand];
+    for (let off = 16; off + 4 <= boxSize; off += 4) {
+      brands.push(buf.toString('ascii', off, off + 4));
+    }
+    if (brands.includes('avif') || brands.includes('avis')) {
+      return ALLOWED_MEDIA_EXTS.avif;
+    }
+    const mp4Brands = new Set([
+      'isom', 'iso2', 'iso3', 'iso4', 'iso5', 'iso6',
+      'mp41', 'mp42', 'avc1', 'M4V ', 'm4v ', 'mp71',
+      'dash', 'msdh', 'msix', 'hev1', 'hvc1', 'f4v ', '3gp4', '3gp5',
+    ]);
+    const hasQt = brands.includes('qt  ');
+    const hasMp4 = brands.some((b) => mp4Brands.has(b));
+    if (majorBrand === 'qt  ' || (hasQt && (claimedExt === 'mov' || !hasMp4))) {
+      return ALLOWED_MEDIA_EXTS.mov;
+    }
+    if (hasMp4) {
+      return ALLOWED_MEDIA_EXTS.mp4;
     }
   }
   return null;
 }
 
-function getR2Config() {
-  const accountId = (process.env.R2_ACCOUNT_ID || '').trim();
-  const bucket = (process.env.R2_BUCKET || '').trim();
-  const accessKeyId = (process.env.R2_ACCESS_KEY_ID || '').trim();
-  const secretAccessKey = (process.env.R2_SECRET_ACCESS_KEY || '').trim();
-  const publicUrl = (process.env.R2_PUBLIC_URL || '').trim().replace(/\/+$/, '');
-  const endpoint = (process.env.R2_ENDPOINT || (accountId ? `https://${accountId}.r2.cloudflarestorage.com` : '')).trim().replace(/\/+$/, '');
-  const rawPrefix = (process.env.R2_PREFIX || '').trim().replace(/^\/+|\/+$/g, '');
-  const prefix = rawPrefix ? `${rawPrefix}/` : '';
-  const configured = Boolean(endpoint && bucket && accessKeyId && secretAccessKey && /^https?:\/\//.test(publicUrl));
-  return { configured, endpoint, bucket, accessKeyId, secretAccessKey, publicUrl, prefix };
+function hashFileSyncChunked(filePath) {
+  const hash = crypto.createHash('sha256');
+  const fd = fs.openSync(filePath, 'r');
+  const buf = Buffer.allocUnsafe(256 * 1024);
+  try {
+    let bytesRead;
+    while ((bytesRead = fs.readSync(fd, buf, 0, buf.length, null)) > 0) {
+      hash.update(bytesRead === buf.length ? buf : buf.subarray(0, bytesRead));
+    }
+  } finally {
+    fs.closeSync(fd);
+  }
+  return hash.digest('hex');
+}
+
+function streamFileSha256AndHeader(filePath, headerLimit = 64) {
+  return new Promise((resolve, reject) => {
+    const hash = crypto.createHash('sha256');
+    const headerChunks = [];
+    let headerLen = 0;
+    let totalBytes = 0;
+    const stream = fs.createReadStream(filePath, { highWaterMark: 256 * 1024 });
+    stream.on('data', (chunk) => {
+      totalBytes += chunk.length;
+      hash.update(chunk);
+      if (headerLen < headerLimit) {
+        const need = headerLimit - headerLen;
+        const slice = chunk.length <= need ? chunk : chunk.subarray(0, need);
+        headerChunks.push(Buffer.from(slice));
+        headerLen += slice.length;
+      }
+    });
+    stream.on('error', reject);
+    stream.on('end', () => {
+      resolve({
+        sha256: hash.digest('hex'),
+        header: Buffer.concat(headerChunks),
+        size: totalBytes,
+      });
+    });
+  });
 }
 
 function sha256Hex(data) {
@@ -575,21 +781,294 @@ function buildSessionCookie(token, maxAgeSec, secure) {
   return parts.join('; ');
 }
 
-function collectPublishedMediaSet() {
-  const allowed = new Set();
-  const scan = (text) => {
-    if (!text) return;
-    let m;
-    MEDIA_REF_RE.lastIndex = 0;
-    while ((m = MEDIA_REF_RE.exec(text)) !== null) {
-      allowed.add(m[1]);
+function stripMarkdownCode(text) {
+  if (!text) return '';
+  return String(text)
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/~~~[\s\S]*?~~~/g, ' ')
+    .replace(/`[^`\n]+`/g, ' ');
+}
+
+function extractMediaRefs(text, { ignoreCode = false } = {}) {
+  const found = new Set();
+  if (!text) return found;
+  const source = ignoreCode ? stripMarkdownCode(text) : String(text);
+  let m;
+  MEDIA_REF_RE.lastIndex = 0;
+  while ((m = MEDIA_REF_RE.exec(source)) !== null) {
+    found.add(m[1]);
+  }
+  return found;
+}
+
+function refreshLegacyHashMap() {
+  const nextMap = new Map();
+  const seenFiles = new Set();
+  if (fs.existsSync(MEDIA_DIR)) {
+    const entries = fs.readdirSync(MEDIA_DIR, { withFileTypes: true });
+    for (const entry of entries) {
+      if (!entry.isFile() || !LEGACY_MEDIA_NAME_RE.test(entry.name)) continue;
+      seenFiles.add(entry.name);
+      const filePath = path.join(MEDIA_DIR, entry.name);
+      let stat;
+      try {
+        stat = fs.statSync(filePath);
+      } catch {
+        continue;
+      }
+      const ext = path.extname(entry.name).toLowerCase().slice(1);
+      const cached = legacyFileHashCache.get(entry.name);
+      let fullHash;
+      if (cached && cached.size === stat.size && cached.mtimeMs === stat.mtimeMs) {
+        fullHash = cached.fullHash;
+      } else {
+        try {
+          fullHash = hashFileSyncChunked(filePath);
+          legacyFileHashCache.set(entry.name, { size: stat.size, mtimeMs: stat.mtimeMs, fullHash, ext });
+        } catch {
+          continue;
+        }
+      }
+      nextMap.set(`${fullHash}.${ext}`, entry.name);
+    }
+  }
+  for (const key of Array.from(legacyFileHashCache.keys())) {
+    if (!seenFiles.has(key)) legacyFileHashCache.delete(key);
+  }
+  mediaIndex.legacyHashToFile = nextMap;
+}
+
+function writePublishedManifestIfChanged() {
+  const published = Array.from(mediaIndex.publishedMediaSet)
+    .sort()
+    .map((filename) => {
+      const fullPath = path.join(MEDIA_DIR, filename);
+      let size = null;
+      try {
+        const st = fs.statSync(fullPath);
+        if (st.isFile()) size = st.size;
+      } catch {}
+      return { filename, size };
+    });
+  const payload = {
+    parseErrors: mediaIndex.parseErrors,
+    published,
+  };
+  const digest = sha256Hex(JSON.stringify(payload));
+  if (digest === lastManifestDigest && fs.existsSync(MANIFEST_FILE)) return;
+  lastManifestDigest = digest;
+  try {
+    atomicWrite(
+      MANIFEST_FILE,
+      JSON.stringify({ generatedAt: new Date().toISOString(), ...payload }, null, 2) + '\n'
+    );
+  } catch (err) {
+    console.warn('[lid-blog] Failed to write media manifest:', err.message);
+  }
+}
+
+function rebuildMediaIndex({ includeLegacyHashes = false } = {}) {
+  const publishedMediaSet = new Set();
+  const publishedRefCount = new Map();
+  const allMediaSet = new Set();
+  const trashMediaSet = new Set();
+  const refsByFile = new Map();
+  const parseErrors = [];
+
+  const recordRef = (filename, refInfo) => {
+    let list = refsByFile.get(filename);
+    if (!list) {
+      list = [];
+      refsByFile.set(filename, list);
+    }
+    list.push(refInfo);
+  };
+
+  const addPublished = (refs) => {
+    for (const name of refs) {
+      publishedMediaSet.add(name);
+      publishedRefCount.set(name, (publishedRefCount.get(name) || 0) + 1);
     }
   };
-  for (const post of readAllPosts()) {
-    if (!post.draft) scan(post.body);
+
+  if (fs.existsSync(POSTS_DIR)) {
+    const entries = fs.readdirSync(POSTS_DIR, { withFileTypes: true });
+    for (const entry of entries) {
+      if (!entry.isFile() || !entry.name.endsWith('.md') || entry.name.startsWith('.')) continue;
+      const filePath = path.join(POSTS_DIR, entry.name);
+      let raw;
+      try {
+        raw = fs.readFileSync(filePath, 'utf8');
+      } catch (err) {
+        parseErrors.push({ file: `posts/${entry.name}`, error: `Read failed: ${err.message}` });
+        console.warn(`[lid-blog] Failed to read posts/${entry.name}:`, err.message);
+        continue;
+      }
+      const id = entry.name.slice(0, -3);
+      const rawRefs = extractMediaRefs(raw, { ignoreCode: false });
+      for (const name of rawRefs) allMediaSet.add(name);
+
+      if (!ID_RE.test(id)) {
+        parseErrors.push({ file: `posts/${entry.name}`, error: 'Invalid post filename (must match ASCII ID pattern)' });
+        console.warn(`[lid-blog] Skipped invalid post filename posts/${entry.name}`);
+        for (const name of rawRefs) {
+          recordRef(name, { id, title: entry.name, draft: true, isAbout: false, inTrash: false });
+        }
+        continue;
+      }
+
+      const parsed = parseMarkdown(raw, id);
+      for (const name of rawRefs) {
+        recordRef(name, { id, title: parsed.title || id, draft: Boolean(parsed.draft), isAbout: false, inTrash: false });
+      }
+
+      if (parsed.parseError) {
+        parseErrors.push({ file: `posts/${entry.name}`, error: parsed.parseError });
+        console.warn(`[lid-blog] Parse warning in posts/${entry.name}: ${parsed.parseError} (treated as draft: true)`);
+      } else if (!parsed.draft) {
+        addPublished(extractMediaRefs(parsed.body, { ignoreCode: true }));
+      }
+    }
   }
-  scan(readAbout().body);
-  return allowed;
+
+  if (fs.existsSync(ABOUT_FILE)) {
+    try {
+      const raw = fs.readFileSync(ABOUT_FILE, 'utf8');
+      const parsed = parseMarkdown(raw, 'About', { isAbout: true });
+      const rawRefs = extractMediaRefs(raw, { ignoreCode: false });
+      for (const name of rawRefs) {
+        allMediaSet.add(name);
+        recordRef(name, { id: '__about__', title: parsed.title || 'About', draft: false, isAbout: true, inTrash: false });
+      }
+      if (parsed.parseError) {
+        parseErrors.push({ file: 'about.md', error: parsed.parseError });
+        console.warn(`[lid-blog] Parse warning in about.md: ${parsed.parseError}`);
+      } else {
+        addPublished(extractMediaRefs(parsed.body, { ignoreCode: true }));
+      }
+    } catch (err) {
+      parseErrors.push({ file: 'about.md', error: `Read failed: ${err.message}` });
+      console.warn('[lid-blog] Failed to read about.md:', err.message);
+    }
+  }
+
+  if (fs.existsSync(TRASH_DIR)) {
+    const entries = fs.readdirSync(TRASH_DIR, { withFileTypes: true });
+    for (const entry of entries) {
+      if (!entry.isFile() || !entry.name.endsWith('.md') || entry.name.startsWith('.')) continue;
+      const filePath = path.join(TRASH_DIR, entry.name);
+      try {
+        const raw = fs.readFileSync(filePath, 'utf8');
+        for (const name of extractMediaRefs(raw, { ignoreCode: false })) {
+          trashMediaSet.add(name);
+          recordRef(name, { id: entry.name, title: entry.name.replace(/\.md$/, ''), draft: true, isAbout: false, inTrash: true });
+        }
+      } catch (err) {
+        parseErrors.push({ file: `.trash/${entry.name}`, error: `Read failed: ${err.message}` });
+      }
+    }
+  }
+
+  mediaIndex.publishedMediaSet = publishedMediaSet;
+  mediaIndex.publishedRefCount = publishedRefCount;
+  mediaIndex.allMediaSet = allMediaSet;
+  mediaIndex.trashMediaSet = trashMediaSet;
+  mediaIndex.refsByFile = refsByFile;
+  mediaIndex.parseErrors = parseErrors;
+  mediaIndex.rebuiltAt = Date.now();
+
+  if (includeLegacyHashes) {
+    refreshLegacyHashMap();
+  }
+  writePublishedManifestIfChanged();
+  return mediaIndex;
+}
+
+function uploadMetaPathFor(uploadId) {
+  return path.join(UPLOADS_DIR, `${uploadId}.json`);
+}
+
+function uploadPartPathFor(uploadId) {
+  return path.join(UPLOADS_DIR, `${uploadId}.part`);
+}
+
+function persistUploadMeta(session) {
+  const payload = {
+    id: session.id,
+    ext: session.ext,
+    contentType: session.contentType,
+    isVideo: session.isVideo,
+    expectedSize: session.expectedSize,
+    createdAt: session.createdAt,
+    updatedAt: session.updatedAt,
+  };
+  atomicWrite(uploadMetaPathFor(session.id), JSON.stringify(payload));
+}
+
+function loadUploadSession(uploadId) {
+  if (!UPLOAD_ID_RE.test(uploadId)) return null;
+  const cached = activeUploads.get(uploadId);
+  if (cached) return cached;
+  const metaPath = uploadMetaPathFor(uploadId);
+  const partPath = uploadPartPathFor(uploadId);
+  if (!fs.existsSync(metaPath) || !fs.existsSync(partPath)) return null;
+  try {
+    const meta = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
+    const stat = fs.statSync(partPath);
+    if (!meta || meta.id !== uploadId || !ALLOWED_MEDIA_EXTS[meta.ext]) return null;
+    if (!Number.isSafeInteger(meta.expectedSize) || meta.expectedSize <= 0 || stat.size > meta.expectedSize) return null;
+    const session = {
+      id: uploadId,
+      ext: meta.ext,
+      contentType: meta.contentType || ALLOWED_MEDIA_EXTS[meta.ext].contentType,
+      isVideo: Boolean(meta.isVideo),
+      expectedSize: meta.expectedSize,
+      offset: stat.size,
+      partPath,
+      metaPath,
+      createdAt: Number(meta.createdAt) || Date.now(),
+      updatedAt: Number(meta.updatedAt) || stat.mtimeMs,
+      writing: false,
+    };
+    activeUploads.set(uploadId, session);
+    return session;
+  } catch {
+    return null;
+  }
+}
+
+function removeUploadSessionFiles(uploadId) {
+  activeUploads.delete(uploadId);
+  try { if (fs.existsSync(uploadPartPathFor(uploadId))) fs.unlinkSync(uploadPartPathFor(uploadId)); } catch {}
+  try { if (fs.existsSync(uploadMetaPathFor(uploadId))) fs.unlinkSync(uploadMetaPathFor(uploadId)); } catch {}
+}
+
+function cleanupStaleUploads(maxAgeMs = UPLOAD_STALE_MS) {
+  const now = Date.now();
+  let cleaned = 0;
+  for (const [id, session] of activeUploads.entries()) {
+    if (!session.writing && now - session.updatedAt > maxAgeMs) {
+      removeUploadSessionFiles(id);
+      cleaned++;
+    }
+  }
+  if (!fs.existsSync(UPLOADS_DIR)) return cleaned;
+  const activeIds = new Set(activeUploads.keys());
+  const entries = fs.readdirSync(UPLOADS_DIR, { withFileTypes: true });
+  for (const entry of entries) {
+    if (!entry.isFile() || (!entry.name.endsWith('.part') && !entry.name.endsWith('.json'))) continue;
+    const id = entry.name.replace(/\.(part|json)$/, '');
+    if (activeIds.has(id)) continue;
+    const full = path.join(UPLOADS_DIR, entry.name);
+    try {
+      const stat = fs.statSync(full);
+      if (now - stat.mtimeMs > maxAgeMs) {
+        fs.unlinkSync(full);
+        if (entry.name.endsWith('.part')) cleaned++;
+      }
+    } catch {}
+  }
+  return cleaned;
 }
 
 function stripPrivateFields(post) {
@@ -605,80 +1084,16 @@ function stripPrivateFields(post) {
   };
 }
 
-function hmacSHA256(key, data) {
-  return crypto.createHmac('sha256', key).update(data, 'utf8').digest();
-}
-
-function encodeS3Key(key) {
-  return key.split('/').map((seg) => encodeURIComponent(seg)).join('/');
-}
-
-async function r2Request(cfg, method, key, { body = null, contentType = '', cacheControl = '' } = {}) {
-  const url = new URL(`${cfg.endpoint}/${encodeURIComponent(cfg.bucket)}/${encodeS3Key(key)}`);
-  const now = new Date();
-  const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, '');
-  const dateStamp = amzDate.slice(0, 8);
-  const region = 'auto';
-  const service = 's3';
-  const payloadHash = body ? sha256Hex(body) : sha256Hex('');
-
-  const headers = {
-    host: url.host,
-    'x-amz-content-sha256': payloadHash,
-    'x-amz-date': amzDate,
-  };
-  if (contentType) headers['content-type'] = contentType;
-  if (cacheControl) headers['cache-control'] = cacheControl;
-
-  const sortedKeys = Object.keys(headers).sort();
-  const canonicalHeaders = sortedKeys.map((k) => `${k}:${headers[k]}\n`).join('');
-  const signedHeaders = sortedKeys.join(';');
-  const canonicalRequest = [
-    method,
-    url.pathname,
-    url.searchParams.toString(),
-    canonicalHeaders,
-    signedHeaders,
-    payloadHash,
-  ].join('\n');
-
-  const credentialScope = `${dateStamp}/${region}/${service}/aws4_request`;
-  const stringToSign = [
-    'AWS4-HMAC-SHA256',
-    amzDate,
-    credentialScope,
-    sha256Hex(canonicalRequest),
-  ].join('\n');
-
-  const kDate = hmacSHA256(`AWS4${cfg.secretAccessKey}`, dateStamp);
-  const kRegion = hmacSHA256(kDate, region);
-  const kService = hmacSHA256(kRegion, service);
-  const kSigning = hmacSHA256(kService, 'aws4_request');
-  const signature = crypto.createHmac('sha256', kSigning).update(stringToSign, 'utf8').digest('hex');
-
-  const fetchHeaders = {
-    'x-amz-content-sha256': payloadHash,
-    'x-amz-date': amzDate,
-    authorization: `AWS4-HMAC-SHA256 Credential=${cfg.accessKeyId}/${credentialScope}, SignedHeaders=${signedHeaders}, Signature=${signature}`,
-  };
-  if (contentType) fetchHeaders['content-type'] = contentType;
-  if (cacheControl) fetchHeaders['cache-control'] = cacheControl;
-
-  return fetch(url, {
-    method,
-    headers: fetchHeaders,
-    body: body || undefined,
-  });
-}
-
 function readPostFile(id) {
   const filePath = postPathFor(id);
   if (!filePath || !fs.existsSync(filePath)) return null;
   const raw = fs.readFileSync(filePath, 'utf8');
   const parsed = parseMarkdown(raw, id);
+  const { parseError, ...postFields } = parsed;
   return {
     id,
-    ...parsed,
+    ...postFields,
+    ...(parseError ? { parseError } : {}),
     version: hashContent(raw),
   };
 }
@@ -713,14 +1128,16 @@ function readAbout() {
     };
   }
   const raw = fs.readFileSync(ABOUT_FILE, 'utf8');
-  const parsed = parseMarkdown(raw, 'About');
+  const parsed = parseMarkdown(raw, 'About', { isAbout: true });
+  const { parseError, ...aboutFields } = parsed;
   return {
     id: '__about__',
     isAbout: true,
-    ...parsed,
+    ...aboutFields,
     tags: [],
     draft: false,
     links: {},
+    ...(parseError ? { parseError } : {}),
     version: hashContent(raw),
   };
 }
@@ -778,7 +1195,176 @@ function checkSameOrigin(req) {
   }
 }
 
-async function handleAPI(req, res, pathname) {
+function streamChunkToPart(req, session, maxChunk) {
+  return new Promise((resolve, reject) => {
+    const startOffset = session.offset;
+    let received = 0;
+    let reqEnded = false;
+    let failedErr = null;
+    let settled = false;
+
+    const ws = fs.createWriteStream(session.partPath, {
+      flags: 'r+',
+      start: startOffset,
+      highWaterMark: 256 * 1024,
+    });
+
+    const rollbackAndReject = (err) => {
+      if (settled) return;
+      settled = true;
+      try {
+        if (fs.existsSync(session.partPath)) {
+          fs.truncateSync(session.partPath, startOffset);
+        }
+      } catch {}
+      reject(err);
+    };
+
+    const fail = (err) => {
+      if (failedErr) return;
+      failedErr = err;
+      req.pause();
+      ws.destroy();
+    };
+
+    req.on('data', (chunk) => {
+      if (failedErr) return;
+      received += chunk.length;
+      if (received > maxChunk) {
+        fail(Object.assign(new Error('Chunk exceeds allowed size'), { code: 'CHUNK_TOO_LARGE' }));
+        return;
+      }
+      if (!ws.write(chunk)) {
+        req.pause();
+      }
+    });
+
+    ws.on('drain', () => {
+      if (!failedErr) req.resume();
+    });
+
+    req.on('end', () => {
+      reqEnded = true;
+      if (!failedErr) {
+        ws.end();
+      }
+    });
+
+    req.on('aborted', () => {
+      fail(Object.assign(new Error('Client aborted upload'), { code: 'CLIENT_ABORTED' }));
+    });
+
+    req.on('close', () => {
+      if (!reqEnded) {
+        fail(Object.assign(new Error('Client disconnected mid-chunk'), { code: 'CLIENT_ABORTED' }));
+      }
+    });
+
+    req.on('error', (err) => {
+      fail(err);
+    });
+
+    ws.on('error', (err) => {
+      fail(err);
+    });
+
+    ws.on('close', () => {
+      if (failedErr) {
+        return rollbackAndReject(failedErr);
+      }
+      if (!reqEnded) {
+        return rollbackAndReject(Object.assign(new Error('Upload stream closed prematurely'), { code: 'CLIENT_ABORTED' }));
+      }
+      if (!settled) {
+        settled = true;
+        resolve(received);
+      }
+    });
+  });
+}
+
+function scanLocalOrphans() {
+  rebuildMediaIndex({ includeLegacyHashes: true });
+  const stalePartsCleaned = cleanupStaleUploads();
+  const now = Date.now();
+  const referenced = [];
+
+  if (fs.existsSync(MEDIA_DIR)) {
+    const entries = fs.readdirSync(MEDIA_DIR, { withFileTypes: true });
+    for (const entry of entries) {
+      if (!entry.isFile() || !MEDIA_NAME_RE.test(entry.name)) continue;
+      if (!mediaIndex.allMediaSet.has(entry.name) && !mediaIndex.trashMediaSet.has(entry.name)) continue;
+      try {
+        const stat = fs.statSync(path.join(MEDIA_DIR, entry.name));
+        referenced.push({
+          filename: entry.name,
+          size: stat.size,
+          mtime: stat.mtime.toISOString(),
+          isVideo: VIDEO_EXT_RE.test(entry.name),
+          isPublished: mediaIndex.publishedMediaSet.has(entry.name),
+          refs: mediaIndex.refsByFile.get(entry.name) || [],
+        });
+      } catch {}
+    }
+  }
+  referenced.sort((a, b) => b.mtime.localeCompare(a.mtime) || a.filename.localeCompare(b.filename));
+
+  if (mediaIndex.parseErrors.length > 0) {
+    return {
+      blocked: true,
+      reason: 'One or more Markdown files failed to parse cleanly; orphan cleanup is disabled until fixed',
+      parseErrors: mediaIndex.parseErrors,
+      orphans: [],
+      referenced,
+      count: 0,
+      totalBytes: 0,
+      graceProtected: 0,
+      stalePartsCleaned,
+    };
+  }
+
+  const orphans = [];
+  let totalBytes = 0;
+  let graceProtected = 0;
+  if (fs.existsSync(MEDIA_DIR)) {
+    const entries = fs.readdirSync(MEDIA_DIR, { withFileTypes: true });
+    for (const entry of entries) {
+      if (!entry.isFile() || !MEDIA_NAME_RE.test(entry.name)) continue;
+      if (mediaIndex.allMediaSet.has(entry.name) || mediaIndex.trashMediaSet.has(entry.name)) continue;
+      const fullPath = path.join(MEDIA_DIR, entry.name);
+      let stat;
+      try {
+        stat = fs.statSync(fullPath);
+      } catch {
+        continue;
+      }
+      if (GC_GRACE_MS > 0 && now - stat.mtimeMs < GC_GRACE_MS) {
+        graceProtected++;
+        continue;
+      }
+      orphans.push({
+        filename: entry.name,
+        size: stat.size,
+        mtime: stat.mtime.toISOString(),
+        isVideo: VIDEO_EXT_RE.test(entry.name),
+      });
+      totalBytes += stat.size;
+    }
+  }
+  orphans.sort((a, b) => b.size - a.size || a.filename.localeCompare(b.filename));
+  return {
+    blocked: false,
+    parseErrors: [],
+    orphans,
+    referenced,
+    count: orphans.length,
+    totalBytes,
+    graceProtected,
+    stalePartsCleaned,
+  };
+}
+
+async function handleAPI(req, res, pathname, url) {
   if (req.method !== 'GET' && req.method !== 'HEAD' && !checkSameOrigin(req)) {
     return sendError(res, 403, 'Cross-origin write request rejected');
   }
@@ -865,111 +1451,261 @@ async function handleAPI(req, res, pathname) {
 
   if (req.method === 'GET' && pathname === '/api/media/config') {
     if (!isAdmin) {
-      return sendJSON(res, 200, { r2Configured: false, publicUrl: null });
+      return sendJSON(res, 200, { chunkSize: UPLOAD_CHUNK_BYTES, maxBytes: MEDIA_MAX_BYTES });
     }
-    const cfg = getR2Config();
     return sendJSON(res, 200, {
-      r2Configured: cfg.configured,
-      publicUrl: cfg.configured ? cfg.publicUrl : null,
+      chunkSize: UPLOAD_CHUNK_BYTES,
+      maxBytes: MEDIA_MAX_BYTES,
+      parseErrors: mediaIndex.parseErrors.length,
     });
   }
 
-  if (req.method === 'POST' && pathname === '/api/media') {
+  // Unified 16 MiB sequential chunked upload (images + videos, restart-resumable via .uploads/<id>.json)
+  if (req.method === 'POST' && pathname === '/api/media/uploads') {
     if (!isAdmin) return sendError(res, 401, 'Sign in required');
-    const buf = await readBinaryBody(req, MEDIA_MAX_BYTES);
-    if (!buf.length) return sendError(res, 400, 'Image payload is empty');
-    const info = detectImageType(buf);
-    if (!info) {
-      return sendError(res, 415, 'Only PNG, JPG, WebP, GIF, and AVIF images are supported (SVG is not allowed)');
-    }
-    const hash = sha256Hex(buf).slice(0, 16);
-    const filename = `${hash}.${info.ext}`;
-    const target = path.join(MEDIA_DIR, filename);
-    const existed = fs.existsSync(target);
-    if (!existed) {
-      atomicWriteBuffer(target, buf);
-    }
-    const url = `/media/${filename}`;
-    return sendJSON(res, existed ? 200 : 201, {
-      filename,
-      url,
-      contentType: info.contentType,
-      size: buf.length,
-      existed,
-      markdown: `![](${url})`,
-    });
-  }
-
-  if (req.method === 'POST' && pathname === '/api/media/sync') {
-    if (!isAdmin) return sendError(res, 401, 'Sign in required');
-    const cfg = getR2Config();
-    if (!cfg.configured) {
-      return sendError(res, 503, 'R2 environment variables are not configured');
-    }
     let body;
     try {
       body = await readJSON(req);
     } catch {
       return sendError(res, 400, 'Invalid JSON body');
     }
-    const requested = new Set();
-    if (Array.isArray(body.files)) {
-      for (const item of body.files) {
-        const s = String(item || '').trim().replace(/^\/media\//, '');
-        if (MEDIA_NAME_RE.test(s)) requested.add(s);
-      }
+    const filename = String(body.filename || '').trim();
+    const contentType = String(body.contentType || '').trim();
+    const typeInfo = resolveDeclaredMediaType(filename, contentType);
+    if (!typeInfo) {
+      return sendError(
+        res,
+        415,
+        'Only PNG, JPG, WebP, GIF, AVIF images and MP4, WebM, MOV videos are supported (SVG is not allowed)'
+      );
     }
-    if (typeof body.postId === 'string' && body.postId) {
-      const post = body.postId === '__about__' ? readAbout() : readPostFile(body.postId);
-      if (post) {
-        let m;
-        MEDIA_REF_RE.lastIndex = 0;
-        while ((m = MEDIA_REF_RE.exec(post.body || '')) !== null) {
-          requested.add(m[1]);
-        }
-      }
+    const size = Number(body.size);
+    if (!Number.isSafeInteger(size) || size <= 0) {
+      return sendError(res, 400, 'File size is invalid');
+    }
+    if (size > MEDIA_MAX_BYTES) {
+      return sendError(res, 413, `File exceeds the ${Math.round(MEDIA_MAX_BYTES / (1024 * 1024))} MB limit`);
+    }
+    fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+    const uploadId = crypto.randomBytes(16).toString('hex');
+    const partPath = uploadPartPathFor(uploadId);
+    const metaPath = uploadMetaPathFor(uploadId);
+    fs.writeFileSync(partPath, Buffer.alloc(0));
+    const now = Date.now();
+    const session = {
+      id: uploadId,
+      ext: typeInfo.ext,
+      contentType: typeInfo.contentType,
+      isVideo: typeInfo.isVideo,
+      expectedSize: size,
+      offset: 0,
+      partPath,
+      metaPath,
+      createdAt: now,
+      updatedAt: now,
+      writing: false,
+    };
+    persistUploadMeta(session);
+    activeUploads.set(uploadId, session);
+    return sendJSON(res, 201, {
+      uploadId,
+      chunkSize: UPLOAD_CHUNK_BYTES,
+      offset: 0,
+      size,
+      ext: typeInfo.ext,
+      contentType: typeInfo.contentType,
+      isVideo: typeInfo.isVideo,
+    });
+  }
+
+  const uploadCompleteMatch = pathname.match(/^\/api\/media\/uploads\/([^/]+)\/complete$/);
+  if (req.method === 'POST' && uploadCompleteMatch) {
+    if (!isAdmin) return sendError(res, 401, 'Sign in required');
+    const uploadId = decodeURIComponent(uploadCompleteMatch[1]);
+    if (!UPLOAD_ID_RE.test(uploadId)) return sendError(res, 400, 'Invalid upload ID');
+    const session = loadUploadSession(uploadId);
+    if (!session) return sendError(res, 404, 'Upload session not found');
+    if (session.writing) return sendError(res, 409, 'Chunk upload still in progress');
+    if (session.offset !== session.expectedSize) {
+      return sendError(res, 400, 'Upload is incomplete', {
+        offset: session.offset,
+        expectedSize: session.expectedSize,
+      });
+    }
+    if (!fs.existsSync(session.partPath)) {
+      removeUploadSessionFiles(uploadId);
+      return sendError(res, 404, 'Upload temporary file missing');
     }
 
-    const map = {};
-    let uploaded = 0;
-    let skipped = 0;
-    const missing = [];
-    for (const filename of requested) {
-      const filePath = path.join(MEDIA_DIR, filename);
-      if (!fs.existsSync(filePath)) {
-        missing.push(filename);
-        continue;
+    session.writing = true;
+    try {
+      const { sha256, header, size } = await streamFileSha256AndHeader(session.partPath, 64);
+      if (size !== session.expectedSize) {
+        removeUploadSessionFiles(uploadId);
+        return sendError(res, 400, 'Uploaded file size mismatch');
       }
-      const key = `${cfg.prefix}${filename}`;
-      const ext = path.extname(filename).toLowerCase();
-      const contentType = MIME_TYPES[ext] || 'application/octet-stream';
-      const headRes = await r2Request(cfg, 'HEAD', key);
-      if (headRes.status === 200) {
-        skipped++;
-      } else if (headRes.status === 404) {
-        const buf = fs.readFileSync(filePath);
-        const putRes = await r2Request(cfg, 'PUT', key, {
-          body: buf,
-          contentType,
-          cacheControl: 'public, max-age=31536000, immutable',
-        });
-        if (!putRes.ok) {
-          const detail = await putRes.text().catch(() => '');
-          return sendError(res, 502, `R2 upload failed (${putRes.status})`, { file: filename, detail: detail.slice(0, 200) });
-        }
-        uploaded++;
+      const detected = detectMediaType(header, session.ext);
+      if (!detected || detected.ext !== session.ext) {
+        removeUploadSessionFiles(uploadId);
+        return sendError(
+          res,
+          415,
+          'File content does not match declared media type or is not supported (SVG is not allowed)'
+        );
+      }
+
+      const canonicalName = `${sha256}.${detected.ext}`;
+      const canonicalPath = path.join(MEDIA_DIR, canonicalName);
+      let finalFilename = canonicalName;
+      let existed = false;
+
+      if (fs.existsSync(canonicalPath)) {
+        existed = true;
+        try { fs.unlinkSync(session.partPath); } catch {}
       } else {
-        const detail = await headRes.text().catch(() => '');
-        return sendError(res, 502, `R2 check failed (${headRes.status})`, { file: filename, detail: detail.slice(0, 200) });
+        refreshLegacyHashMap();
+        const legacyName = mediaIndex.legacyHashToFile.get(canonicalName);
+        if (legacyName && fs.existsSync(path.join(MEDIA_DIR, legacyName))) {
+          finalFilename = legacyName;
+          existed = true;
+          try { fs.unlinkSync(session.partPath); } catch {}
+        } else {
+          fs.renameSync(session.partPath, canonicalPath);
+        }
       }
-      map[`/media/${filename}`] = `${cfg.publicUrl}/${encodeS3Key(key)}`;
+
+      removeUploadSessionFiles(uploadId);
+      const mediaUrl = `/media/${finalFilename}`;
+      return sendJSON(res, existed ? 200 : 201, {
+        filename: finalFilename,
+        url: mediaUrl,
+        contentType: detected.contentType,
+        size,
+        existed,
+        isVideo: detected.isVideo,
+        markdown: `![](${mediaUrl})`,
+      });
+    } catch (err) {
+      session.writing = false;
+      throw err;
     }
+  }
+
+  const uploadMatch = pathname.match(/^\/api\/media\/uploads\/([^/]+)$/);
+  if (uploadMatch) {
+    if (!isAdmin) return sendError(res, 401, 'Sign in required');
+    const uploadId = decodeURIComponent(uploadMatch[1]);
+    if (!UPLOAD_ID_RE.test(uploadId)) return sendError(res, 400, 'Invalid upload ID');
+    const session = loadUploadSession(uploadId);
+    if (!session) return sendError(res, 404, 'Upload session not found');
+
+    if (req.method === 'DELETE') {
+      if (session.writing) return sendError(res, 409, 'Chunk upload still in progress');
+      removeUploadSessionFiles(uploadId);
+      return sendJSON(res, 200, { ok: true, uploadId });
+    }
+
+    if (req.method === 'PUT') {
+      if (session.writing) return sendError(res, 409, 'Chunk upload already in progress');
+      const rawOffset = url.searchParams.get('offset');
+      if (rawOffset === null || !/^\d+$/.test(rawOffset)) {
+        return sendError(res, 400, 'Invalid offset parameter');
+      }
+      const offset = Number(rawOffset);
+      if (!Number.isSafeInteger(offset)) {
+        return sendError(res, 400, 'Invalid offset parameter');
+      }
+      if (offset !== session.offset) {
+        return sendError(res, 409, 'Upload offset mismatch', { expectedOffset: session.offset });
+      }
+      const remaining = session.expectedSize - session.offset;
+      if (remaining <= 0) {
+        return sendError(res, 409, 'Upload already received all expected bytes', { expectedOffset: session.offset });
+      }
+      const maxChunk = Math.min(UPLOAD_CHUNK_BYTES, remaining);
+      const declaredLen = req.headers['content-length'] !== undefined ? Number(req.headers['content-length']) : NaN;
+      if (Number.isFinite(declaredLen) && declaredLen > maxChunk) {
+        return sendError(res, 413, 'Chunk exceeds allowed size', { maxChunk });
+      }
+
+      session.writing = true;
+      try {
+        const received = await streamChunkToPart(req, session, maxChunk);
+        if (received <= 0) {
+          return sendError(res, 400, 'Empty chunk payload');
+        }
+        session.offset += received;
+        session.updatedAt = Date.now();
+        persistUploadMeta(session);
+        return sendJSON(res, 200, {
+          uploadId,
+          offset: session.offset,
+          received,
+          remaining: session.expectedSize - session.offset,
+        });
+      } catch (err) {
+        if (err && err.code === 'CHUNK_TOO_LARGE') {
+          return sendError(res, 413, 'Chunk exceeds allowed size', { maxChunk });
+        }
+        if (err && err.code === 'CLIENT_ABORTED') {
+          if (!res.headersSent) return sendError(res, 499, 'Upload chunk aborted');
+          return;
+        }
+        throw err;
+      } finally {
+        session.writing = false;
+      }
+    }
+  }
+
+  // Safe explicit local orphan GC + reverse reference inspection
+  if (req.method === 'GET' && pathname === '/api/media/orphans') {
+    if (!isAdmin) return sendError(res, 401, 'Sign in required');
+    return sendJSON(res, 200, scanLocalOrphans());
+  }
+
+  if (req.method === 'POST' && pathname === '/api/media/cleanup') {
+    if (!isAdmin) return sendError(res, 401, 'Sign in required');
+    let body = {};
+    try {
+      body = await readJSON(req);
+    } catch {
+      return sendError(res, 400, 'Invalid JSON body');
+    }
+    if (!Array.isArray(body.files) || !body.files.length) {
+      return sendError(res, 400, 'Explicit non-empty files list is required for cleanup');
+    }
+    const scan = scanLocalOrphans();
+    if (scan.blocked) {
+      return sendError(res, 409, scan.reason, { blocked: true, parseErrors: scan.parseErrors });
+    }
+    const requestedSet = new Set(
+      body.files.map((f) => String(f || '').trim().replace(/^\/media\//, '')).filter(Boolean)
+    );
+    const toMove = scan.orphans.filter((item) => requestedSet.has(item.filename));
+
+    const moved = [];
+    let freedBytes = 0;
+    if (toMove.length) {
+      fs.mkdirSync(TRASH_MEDIA_DIR, { recursive: true });
+      for (const item of toMove) {
+        const src = path.join(MEDIA_DIR, item.filename);
+        const dst = path.join(TRASH_MEDIA_DIR, item.filename);
+        if (!fs.existsSync(src)) continue;
+        fs.renameSync(src, dst);
+        moved.push(item.filename);
+        freedBytes += item.size;
+      }
+      refreshLegacyHashMap();
+    }
+
     return sendJSON(res, 200, {
-      map,
-      uploaded,
-      skipped,
-      missing,
-      publicUrl: cfg.publicUrl,
+      ok: true,
+      moved,
+      movedCount: moved.length,
+      freedBytes,
+      trashDir: 'content/.trash/media',
+      stalePartsCleaned: scan.stalePartsCleaned,
     });
   }
 
@@ -979,6 +1715,7 @@ async function handleAPI(req, res, pathname) {
     return sendJSON(res, 200, {
       posts: isAdmin ? allPosts : allPosts.filter((p) => !p.draft).map(stripPrivateFields),
       about: isAdmin ? about : stripPrivateFields(about),
+      ...(isAdmin && mediaIndex.parseErrors.length ? { parseErrors: mediaIndex.parseErrors } : {}),
     });
   }
 
@@ -990,6 +1727,7 @@ async function handleAPI(req, res, pathname) {
     } catch {
       return sendError(res, 400, 'Invalid JSON body');
     }
+    // Read-check-write synchronously after awaiting body (prevents TOCTOU lost updates)
     const existing = readAbout();
     if (typeof body.version === 'string' && body.version && existing.version && body.version !== existing.version) {
       return sendError(res, 409, 'About page was modified on another device or editor', { post: existing });
@@ -1007,6 +1745,7 @@ async function handleAPI(req, res, pathname) {
     );
     const raw = serializeMarkdown(data);
     atomicWrite(ABOUT_FILE, raw);
+    rebuildMediaIndex();
     return sendJSON(res, 200, {
       id: '__about__',
       isAbout: true,
@@ -1023,9 +1762,6 @@ async function handleAPI(req, res, pathname) {
     } catch {
       return sendError(res, 400, 'Invalid JSON body');
     }
-    const id = body.id && ID_RE.test(body.id) && !fs.existsSync(path.join(POSTS_DIR, `${body.id}.md`))
-      ? body.id
-      : uniqueId(body.id || body.title || `p-${Date.now()}`);
     const data = sanitizePostPayload(body, {
       title: 'Untitled Draft',
       date: todayISO(),
@@ -1034,8 +1770,12 @@ async function handleAPI(req, res, pathname) {
       links: {},
       body: '',
     });
+    const id = body.id && ID_RE.test(body.id) && !fs.existsSync(path.join(POSTS_DIR, `${body.id}.md`))
+      ? body.id
+      : generateUniquePostId(data.date);
     const raw = serializeMarkdown(data);
     atomicWrite(postPathFor(id), raw);
+    rebuildMediaIndex();
     return sendJSON(res, 201, { id, ...data, version: hashContent(raw) });
   }
 
@@ -1052,11 +1792,12 @@ async function handleAPI(req, res, pathname) {
     if (!rawInput.trim()) {
       return sendError(res, 400, 'File is empty');
     }
-    const id = uniqueId(filename);
     const parsed = parseMarkdown(rawInput, filename.replace(/\.(md|markdown|txt)$/i, '') || 'Imported Post');
     const data = sanitizePostPayload(parsed);
+    const id = generateUniquePostId(data.date);
     const raw = serializeMarkdown(data);
     atomicWrite(postPathFor(id), raw);
+    rebuildMediaIndex();
     return sendJSON(res, 201, { id, ...data, version: hashContent(raw) });
   }
 
@@ -1068,7 +1809,7 @@ async function handleAPI(req, res, pathname) {
       const md = serializeMarkdown(about);
       res.writeHead(200, {
         'Content-Type': 'text/markdown; charset=utf-8',
-        'Content-Disposition': 'attachment; filename="about.md"',
+        'Content-Disposition': buildContentDisposition(about.title || 'about', '.md', 'about.md'),
         'Cache-Control': 'no-store',
       });
       return res.end(md);
@@ -1079,9 +1820,10 @@ async function handleAPI(req, res, pathname) {
       return sendError(res, 404, 'Post not found');
     }
     const md = fs.readFileSync(filePath, 'utf8');
+    const readableBase = post.title ? `${post.date || todayISO()}-${post.title}` : id;
     res.writeHead(200, {
       'Content-Type': 'text/markdown; charset=utf-8',
-      'Content-Disposition': `attachment; filename="${id}.md"`,
+      'Content-Disposition': buildContentDisposition(readableBase, '.md', `${id}.md`),
       'Cache-Control': 'no-store',
     });
     return res.end(md);
@@ -1101,20 +1843,22 @@ async function handleAPI(req, res, pathname) {
 
     if (req.method === 'PUT') {
       if (!isAdmin) return sendError(res, 401, 'Sign in required');
-      const existing = readPostFile(id);
-      if (!existing) return sendError(res, 404, 'Post not found');
       let body;
       try {
         body = await readJSON(req);
       } catch {
         return sendError(res, 400, 'Invalid JSON body');
       }
+      // Read-check-write synchronously after awaiting body (prevents TOCTOU lost updates)
+      const existing = readPostFile(id);
+      if (!existing) return sendError(res, 404, 'Post not found');
       if (typeof body.version === 'string' && body.version && body.version !== existing.version) {
         return sendError(res, 409, 'File was modified on another device or editor', { post: existing });
       }
       const data = sanitizePostPayload(body, existing);
       const raw = serializeMarkdown(data);
       atomicWrite(filePath, raw);
+      rebuildMediaIndex();
       return sendJSON(res, 200, { id, ...data, version: hashContent(raw) });
     }
 
@@ -1124,6 +1868,7 @@ async function handleAPI(req, res, pathname) {
       fs.mkdirSync(TRASH_DIR, { recursive: true });
       const stamp = new Date().toISOString().replace(/[:.]/g, '-');
       fs.renameSync(filePath, path.join(TRASH_DIR, `${id}-${stamp}.md`));
+      rebuildMediaIndex();
       return sendJSON(res, 200, { ok: true, id });
     }
   }
@@ -1172,6 +1917,46 @@ function serveStatic(res, pathname) {
   res.end('Not Found');
 }
 
+function parseByteRange(rangeHeader, totalSize) {
+  if (typeof rangeHeader !== 'string' || !rangeHeader.trim()) return { kind: 'none' };
+  const raw = rangeHeader.trim();
+  if (!/^bytes=/i.test(raw)) return { kind: 'invalid' };
+  const spec = raw.slice(6).trim();
+  if (!spec) return { kind: 'invalid' };
+  // Multi-range requests: per RFC 9110 §14.1.2, ignore Range and serve full 200
+  if (spec.includes(',')) return { kind: 'none' };
+  if (totalSize <= 0) return { kind: 'invalid' };
+
+  const dashIdx = spec.indexOf('-');
+  if (dashIdx === -1) return { kind: 'invalid' };
+  const startStr = spec.slice(0, dashIdx).trim();
+  const endStr = spec.slice(dashIdx + 1).trim();
+
+  if (startStr === '' && endStr === '') return { kind: 'invalid' };
+
+  if (startStr === '') {
+    if (!/^\d+$/.test(endStr)) return { kind: 'invalid' };
+    const suffix = Number(endStr);
+    if (!Number.isSafeInteger(suffix) || suffix <= 0) return { kind: 'invalid' };
+    const start = Math.max(0, totalSize - suffix);
+    return { kind: 'range', start, end: totalSize - 1 };
+  }
+
+  if (!/^\d+$/.test(startStr)) return { kind: 'invalid' };
+  const start = Number(startStr);
+  if (!Number.isSafeInteger(start) || start >= totalSize) return { kind: 'invalid' };
+
+  if (endStr === '') {
+    return { kind: 'range', start, end: totalSize - 1 };
+  }
+
+  if (!/^\d+$/.test(endStr)) return { kind: 'invalid' };
+  const parsedEnd = Number(endStr);
+  if (!Number.isSafeInteger(parsedEnd) || parsedEnd < start) return { kind: 'invalid' };
+  const end = Math.min(parsedEnd, totalSize - 1);
+  return { kind: 'range', start, end };
+}
+
 function serveMedia(req, res, pathname, url) {
   const filename = pathname.slice('/media/'.length);
   if (!MEDIA_NAME_RE.test(filename)) {
@@ -1179,13 +1964,21 @@ function serveMedia(req, res, pathname, url) {
     return res.end('Not Found');
   }
   const filePath = path.join(MEDIA_DIR, filename);
-  if (!fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) {
+  let stat;
+  try {
+    stat = fs.statSync(filePath);
+  } catch {
     res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
     return res.end('Not Found');
   }
-  let cacheControl = 'public, max-age=31536000, immutable';
+  if (!stat.isFile()) {
+    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+    return res.end('Not Found');
+  }
+
+  const isPublished = mediaIndex.publishedMediaSet.has(filename);
+  let cacheControl = 'no-store';
   if (AUTH_REQUIRED) {
-    const isPublished = collectPublishedMediaSet().has(filename);
     if (!isPublished) {
       if (!isRequestAdmin(req)) {
         res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -1193,21 +1986,64 @@ function serveMedia(req, res, pathname, url) {
       }
       cacheControl = 'private, no-store';
     }
+  } else if (!isPublished) {
+    cacheControl = 'private, no-store';
   }
-  const stat = fs.statSync(filePath);
+
+  const wantDownload = url.searchParams.get('download') === '1';
   const ext = path.extname(filename).toLowerCase();
+  const contentType = MIME_TYPES[ext] || 'application/octet-stream';
+  const range = parseByteRange(req.headers.range, stat.size);
+
+  if (range.kind === 'invalid') {
+    res.writeHead(416, {
+      'Content-Range': `bytes */${stat.size}`,
+      'Accept-Ranges': 'bytes',
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+    });
+    return res.end();
+  }
+
   const headers = {
-    'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
-    'Content-Length': stat.size,
+    'Content-Type': contentType,
+    'Accept-Ranges': 'bytes',
     'Cache-Control': cacheControl,
     'X-Content-Type-Options': 'nosniff',
   };
-  if (url.searchParams.get('download') === '1') {
-    headers['Content-Disposition'] = `attachment; filename="${filename}"`;
+  if (AUTH_REQUIRED) headers.Vary = 'Cookie';
+  if (wantDownload) {
+    const requestedName = (url.searchParams.get('name') || '').trim();
+    headers['Content-Disposition'] = requestedName
+      ? buildContentDisposition(requestedName, ext, filename)
+      : `attachment; filename="${filename}"`;
   }
+
+  if (range.kind === 'range') {
+    const chunkLen = range.end - range.start + 1;
+    headers['Content-Range'] = `bytes ${range.start}-${range.end}/${stat.size}`;
+    headers['Content-Length'] = chunkLen;
+    res.writeHead(206, headers);
+    if (req.method === 'HEAD') return res.end();
+    const stream = fs.createReadStream(filePath, { start: range.start, end: range.end });
+    res.on('close', () => stream.destroy());
+    stream.on('error', () => {
+      if (!res.headersSent) res.writeHead(500);
+      res.end();
+    });
+    return stream.pipe(res);
+  }
+
+  headers['Content-Length'] = stat.size;
   res.writeHead(200, headers);
   if (req.method === 'HEAD') return res.end();
-  return fs.createReadStream(filePath).pipe(res);
+  const stream = fs.createReadStream(filePath);
+  res.on('close', () => stream.destroy());
+  stream.on('error', () => {
+    if (!res.headersSent) res.writeHead(500);
+    res.end();
+  });
+  return stream.pipe(res);
 }
 
 async function handleRequest(req, res) {
@@ -1228,7 +2064,7 @@ async function handleRequest(req, res) {
 
   try {
     if (pathname.startsWith('/api/')) {
-      return await handleAPI(req, res, pathname);
+      return await handleAPI(req, res, pathname, url);
     }
     if (req.method !== 'GET' && req.method !== 'HEAD') {
       res.writeHead(405, { 'Content-Type': 'text/plain; charset=utf-8' });
@@ -1247,6 +2083,13 @@ async function handleRequest(req, res) {
       return sendError(res, 500, 'Internal server error');
     }
   }
+}
+
+cleanupStaleUploads();
+rebuildMediaIndex({ includeLegacyHashes: true });
+
+if (AUTH_MODE === 'none' && (TRUST_PROXY || HOSTS.some((h) => h !== '127.0.0.1' && h !== '::1' && h !== 'localhost'))) {
+  console.warn('[lid-blog] WARNING: AUTH_MODE is "none" while TRUST_PROXY or non-loopback HOST is enabled. Configure CF_ACCESS_* or ADMIN_PASSWORD before exposing publicly.');
 }
 
 for (const host of HOSTS) {

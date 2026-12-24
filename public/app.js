@@ -30,6 +30,37 @@
       newBtn: '+ New',
       sidebarAria: 'Navigation',
       importBtn: '+ Import .md',
+      mediaGcBtn: 'Media GC',
+      mediaGcBtnTip: 'Inspect & clean unreferenced media',
+      gcAria: 'Media cleanup',
+      gcTitle: 'Media Cleanup',
+      gcScanning: 'Scanning local media…',
+      gcBlocked: 'Cleanup blocked: fix Markdown parse errors first.',
+      gcEmpty: 'No unreferenced media files found.',
+      gcGraceNote: ' ({n} recent file(s) protected by grace window)',
+      gcSummary: '{n} unreferenced file(s) ({size}). Moving them to content/.trash/media/ is reversible.',
+      gcMoveTrashBtn: 'Move to Trash',
+      gcMoved: 'Moved {n} file(s) to trash ({size})',
+      gcFailed: 'Media cleanup failed',
+      gcTabOrphans: 'Orphans ({n})',
+      gcTabRefs: 'Referenced ({n})',
+      gcRefsSummary: '{n} referenced local media file(s). Click a post title to jump or copy Markdown to reuse.',
+      gcRefsEmpty: 'No referenced local media files.',
+      copyTextBtn: 'Copy Text',
+      copyMdBtn: 'Copy MD',
+      copyRichBtn: 'Copy Rich',
+      toastCopiedPlain: 'Copied plain text',
+      toastCopiedMd: 'Copied Markdown',
+      toastCopiedRich: 'Copied rich HTML',
+      toastDraftRichBlocked: 'Draft post has local images; publish first before copying rich HTML for external sites',
+      postMediaLabel: 'Attachments',
+      downloadOriginal: 'Download',
+      copyRefBtn: 'Copy MD',
+      toastCopiedRef: 'Copied media reference',
+      toastConflictBackedUp: 'Reloaded latest; your local edits were saved as a backup draft',
+      toastPhotosPosterTip: 'Inserted image — dragging videos from Photos.app only passes a thumbnail; drag from Finder for full video',
+      toastMediaUploadingPct: 'Uploading {i}/{total} ({pct}%)…',
+      toastMediaInsertedOther: 'Inserted {n} media file(s) into "{title}"',
       splitLeftTip: 'Drag to resize sidebar (double-click to reset)',
       listAria: 'Post list',
       scopeAll: 'All',
@@ -46,8 +77,8 @@
       dateLabel: 'Date',
       tagsLabel: 'Tags',
       tagsPlaceholder: 'hardware, software',
-      imageBtn: 'Image',
-      imageBtnTip: 'Insert original images (paste or drag also works)',
+      imageBtn: 'Media',
+      imageBtnTip: 'Insert original images or videos (paste or drag also works)',
       doneBtn: 'Done',
       titlePlaceholder: 'Post title',
       bodyPlaceholder: 'Markdown body',
@@ -129,11 +160,15 @@
       toastImported: 'Post imported',
       toastImportFailed: 'Import failed',
       toastLinkSaved: 'Link saved',
-      toastImgUnsupported: 'Only PNG, JPG, WebP, GIF, and AVIF images are supported',
+      toastImgUnsupported: 'Only PNG/JPG/WebP/GIF/AVIF images and MP4/WebM/MOV videos are supported',
       toastImgUploadingOne: 'Uploading original image…',
       toastImgUploadingMany: 'Uploading original {i}/{total}…',
       toastImgUploadFailed: 'Image upload failed',
       toastImgInserted: 'Inserted {n} original image(s)',
+      toastMediaInserted: 'Inserted {n} media file(s)',
+      toastVideoNeedsR2: 'Configure Cloudflare R2 to upload videos',
+      toastVideoUploading: 'Uploading video {pct}%…',
+      toastVideoUploadFailed: 'Video upload failed (check R2 CORS)',
       toastSyncingR2: 'Syncing {n} original image(s) to R2…',
       toastSyncFailed: 'Image sync failed',
       toastSyncedR2: 'Synced: {uploaded} uploaded, {skipped} skipped',
@@ -144,9 +179,13 @@
       imgAltNamed: '[Image: {alt}]',
       imgShort: '[img]',
       imgShortNamed: '[img {alt}]',
+      vidAlt: '[Video]',
+      vidAltNamed: '[Video: {alt}]',
+      vidShort: '[video]',
+      vidShortNamed: '[video {alt}]',
       syncedTo: 'Also on: ',
-      localImagesCount: '{n} local image(s)',
-      syncImagesBtn: 'Sync images ({n})',
+      localImagesCount: '{n} local media',
+      syncImagesBtn: 'Reconcile R2 ({n})',
       shareLabel: 'Share',
       recordLink: 'Add link',
       collapse: 'Collapse',
@@ -172,6 +211,37 @@
       newBtn: '+ 新建',
       sidebarAria: '分类导航',
       importBtn: '+ 导入 .md',
+      mediaGcBtn: '清理媒体',
+      mediaGcBtnTip: '检查并清理未引用的本地媒体',
+      gcAria: '媒体清理',
+      gcTitle: '本地媒体清理',
+      gcScanning: '正在扫描本地媒体…',
+      gcBlocked: '已中止清理：存在解析异常的 Markdown 文件，请先修复。',
+      gcEmpty: '没有未引用的本地媒体文件。',
+      gcGraceNote: '（另有 {n} 个刚上传文件受保护窗口保护）',
+      gcSummary: '发现 {n} 个未引用文件（共 {size}），将安全移至 content/.trash/media/。',
+      gcMoveTrashBtn: '移至回收目录',
+      gcMoved: '已移至回收目录：{n} 个文件（{size}）',
+      gcFailed: '媒体清理失败',
+      gcTabOrphans: '未引用 ({n})',
+      gcTabRefs: '已引用 ({n})',
+      gcRefsSummary: '共 {n} 个本地媒体被引用。点击文章标题可直接跳转，或复制引用到其他文章复用。',
+      gcRefsEmpty: '暂无被引用的本地媒体。',
+      copyTextBtn: '复制纯文本',
+      copyMdBtn: '复制 Markdown',
+      copyRichBtn: '复制富文本',
+      toastCopiedPlain: '已复制纯文本',
+      toastCopiedMd: '已复制 Markdown',
+      toastCopiedRich: '已复制富文本',
+      toastDraftRichBlocked: '草稿包含本地图片，请先公开后再复制富文本发往外部平台',
+      postMediaLabel: '本篇媒体',
+      downloadOriginal: '下载原件',
+      copyRefBtn: '复制引用',
+      toastCopiedRef: '已复制媒体引用',
+      toastConflictBackedUp: '已拉取最新文件；你的本地改动已另存为冲突备份草稿',
+      toastPhotosPosterTip: '已插入图片——从 macOS 照片拖拽视频只会传出缩略图，请从访达拖入原视频',
+      toastMediaUploadingPct: '正在上传 {i}/{total}（{pct}%）…',
+      toastMediaInsertedOther: '已将 {n} 个媒体插入原文章《{title}》',
       splitLeftTip: '拖动调整侧栏宽度（双击重置）',
       listAria: '文章列表',
       scopeAll: '全部',
@@ -188,8 +258,8 @@
       dateLabel: '日期',
       tagsLabel: '标签',
       tagsPlaceholder: '硬件, 软件',
-      imageBtn: '插图',
-      imageBtnTip: '插入原图（也支持直接粘贴或拖拽）',
+      imageBtn: '媒体',
+      imageBtnTip: '插入原图或短视频（也支持粘贴或拖拽）',
       doneBtn: '完成',
       titlePlaceholder: '文章标题',
       bodyPlaceholder: 'Markdown 正文',
@@ -271,11 +341,15 @@
       toastImported: '已导入文章',
       toastImportFailed: '导入失败',
       toastLinkSaved: '已记录外链',
-      toastImgUnsupported: '仅支持 PNG、JPG、WebP、GIF、AVIF 原图',
+      toastImgUnsupported: '仅支持 PNG/JPG/WebP/GIF/AVIF 原图和 MP4/WebM/MOV 视频',
       toastImgUploadingOne: '上传原图中…',
       toastImgUploadingMany: '上传原图 {i}/{total}…',
       toastImgUploadFailed: '原图上传失败',
       toastImgInserted: '已插入 {n} 张原图',
+      toastMediaInserted: '已插入 {n} 个媒体文件',
+      toastVideoNeedsR2: '上传视频需先配置 Cloudflare R2',
+      toastVideoUploading: '正在上传视频 {pct}%…',
+      toastVideoUploadFailed: '视频上传失败（请检查 R2 CORS 配置）',
       toastSyncingR2: '正在同步 {n} 张原图到 R2…',
       toastSyncFailed: '原图同步失败',
       toastSyncedR2: '已同步：新传 {uploaded}，跳过 {skipped}',
@@ -286,9 +360,13 @@
       imgAltNamed: '[图片：{alt}]',
       imgShort: '[图]',
       imgShortNamed: '[图 {alt}]',
+      vidAlt: '[视频]',
+      vidAltNamed: '[视频：{alt}]',
+      vidShort: '[视频]',
+      vidShortNamed: '[视频 {alt}]',
       syncedTo: '同步：',
-      localImagesCount: '{n} 张本地图',
-      syncImagesBtn: '同步原图 ({n})',
+      localImagesCount: '{n} 个本地媒体',
+      syncImagesBtn: '同步 R2 ({n})',
       shareLabel: '分发',
       recordLink: '记录外链',
       collapse: '收起',
@@ -323,15 +401,6 @@
       }
     }
     return str;
-  }
-
-  const PLATFORMS = ['X', 'Bluesky', 'Dev.to', 'Zhihu', 'Juejin', 'Xiaohongshu', 'WeChat'];
-  function platformLabel(plat) {
-    if (plat === 'Zhihu') return t('platZhihu');
-    if (plat === 'Juejin') return t('platJuejin');
-    if (plat === 'Xiaohongshu') return t('platXiaohongshu');
-    if (plat === 'WeChat') return t('platWechat');
-    return plat;
   }
 
   function scopeLabel(scope) {
@@ -373,11 +442,14 @@
   };
 
   const saveTimers = new Map();
-  const inFlight = new Map();
+  const inFlight = new Map(); // id -> Promise
+  const pendingResave = new Set();
   const conflictIds = new Set();
-  const mediaConfig = { r2Configured: false, publicUrl: null };
+  const mediaConfig = { chunkSize: 16 * 1024 * 1024, maxBytes: 500 * 1024 * 1024 };
   const appConfig = { siteTitle: 'lid-blog', authRequired: false, authMode: 'none', isAdmin: true };
   let uploadingImages = false;
+  let currentGcData = null;
+  let currentGcTab = 'orphans';
 
   function canEdit() {
     return !appConfig.authRequired || appConfig.isAdmin;
@@ -435,6 +507,14 @@
   const elLoginPassword = document.getElementById('login-password');
   const elLoginError = document.getElementById('login-error');
   const elLoginCancel = document.getElementById('login-cancel');
+  const elBtnMediaGc = document.getElementById('btn-media-gc');
+  const elGcBackdrop = document.getElementById('gc-backdrop');
+  const elGcSummary = document.getElementById('gc-summary');
+  const elGcList = document.getElementById('gc-list');
+  const elGcClose = document.getElementById('gc-close');
+  const elGcConfirm = document.getElementById('gc-confirm');
+  const elGcTabOrphans = document.getElementById('gc-tab-orphans');
+  const elGcTabRefs = document.getElementById('gc-tab-refs');
 
   /* =====================================================================
      3. FULL UI STATE PERSISTENCE, THEME SWITCHER (A/B/C) & RESIZABLE PANES
@@ -787,7 +867,10 @@
       .map(l => l.trim())
       .filter(l => l && !l.startsWith('#') && !l.startsWith('>') && !/^[-*]\s+/.test(l))
       .join(' ')
-      .replace(/!\[([^\]]*)\]\([^)\s]+\)/g, (_, alt) => (alt ? t('imgShortNamed', { alt }) : t('imgShort')))
+      .replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (_, alt, url) => {
+        if (isVideoUrl(url)) return alt ? t('vidShortNamed', { alt }) : t('vidShort');
+        return alt ? t('imgShortNamed', { alt }) : t('imgShort');
+      })
       .replace(/\*\*([^*]+)\*\*/g, '$1')
       .replace(/`([^`]+)`/g, '$1')
       .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '$1');
@@ -872,12 +955,20 @@
     return lines.join('\n');
   }
 
-  const LOCAL_MEDIA_URL_RE = /^\/media\/[a-f0-9]{16}\.(png|jpg|webp|gif|avif)$/;
-  const LOCAL_MEDIA_GLOBAL_RE = /\/media\/([a-f0-9]{16}\.(?:png|jpg|webp|gif|avif))/g;
+  const LOCAL_MEDIA_URL_RE = /^\/media\/[a-f0-9]{16}(?:[a-f0-9]{48})?\.(png|jpg|webp|gif|avif|mp4|webm|mov)$/;
+  const LOCAL_MEDIA_GLOBAL_RE = /\/media\/([a-f0-9]{16}(?:[a-f0-9]{48})?\.(?:png|jpg|webp|gif|avif|mp4|webm|mov))/g;
+  const LOCAL_IMAGE_URL_RE = /^\/media\/[a-f0-9]{16}(?:[a-f0-9]{48})?\.(png|jpg|webp|gif|avif)$/;
+
+  const VIDEO_EXT_RE = /\.(mp4|webm|mov)(\?.*)?$/i;
 
   function isSafeImageUrl(url) {
     const s = String(url || '').trim();
     return LOCAL_MEDIA_URL_RE.test(s) || /^https:\/\/[^\s)]+$/.test(s);
+  }
+
+  function isVideoUrl(url) {
+    const s = String(url || '').trim();
+    return (LOCAL_MEDIA_URL_RE.test(s) || /^https:\/\/[^\s)]+$/.test(s)) && VIDEO_EXT_RE.test(s);
   }
 
   function extractLocalMediaUrls(body) {
@@ -891,14 +982,21 @@
     return Array.from(found);
   }
 
-  function replaceMediaUrls(text, map) {
-    if (!map || !Object.keys(map).length) return String(text || '');
-    return String(text || '').replace(LOCAL_MEDIA_GLOBAL_RE, (full) => map[full] || full);
+  function extractLocalImageUrls(body) {
+    return extractLocalMediaUrls(body).filter(u => LOCAL_IMAGE_URL_RE.test(u));
   }
 
   function mediaDisplayUrl(url) {
     const s = String(url || '').trim();
     return LOCAL_MEDIA_URL_RE.test(s) ? withBase(s) : s;
+  }
+
+  function formatBytes(bytes) {
+    const n = Number(bytes) || 0;
+    if (n < 1024) return `${n} B`;
+    if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+    if (n < 1024 * 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+    return `${(n / (1024 * 1024 * 1024)).toFixed(2)} GB`;
   }
 
   function renderInline(s) {
@@ -907,7 +1005,11 @@
       .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
       .replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (match, alt, url) => {
         if (!isSafeImageUrl(url)) return match;
-        return `<img class="md-img-inline" src="${mediaDisplayUrl(url)}" data-raw-src="${url}" alt="${alt}" loading="lazy" decoding="async" />`;
+        const display = mediaDisplayUrl(url);
+        if (isVideoUrl(url)) {
+          return `<video class="md-video" src="${display}" controls preload="metadata" playsinline></video>`;
+        }
+        return `<img class="md-img-inline" src="${display}" data-raw-src="${url}" alt="${alt}" loading="lazy" decoding="async" />`;
       })
       .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
   }
@@ -954,9 +1056,14 @@
         closeLists();
         const alt = escapeHTML(imgMatch[1]);
         const rawUrl = imgMatch[2];
-        const url = escapeHTML(mediaDisplayUrl(rawUrl));
         const caption = alt ? `<figcaption>${alt}</figcaption>` : '';
-        html += `<figure class="md-figure"><img class="md-img" src="${url}" data-raw-src="${escapeHTML(rawUrl)}" alt="${alt}" loading="lazy" decoding="async" />${caption}</figure>`;
+        if (isVideoUrl(rawUrl)) {
+          const vUrl = escapeHTML(mediaDisplayUrl(rawUrl));
+          html += `<figure class="md-figure md-video-figure"><video class="md-video" src="${vUrl}" controls preload="metadata" playsinline></video>${caption}</figure>`;
+        } else {
+          const url = escapeHTML(mediaDisplayUrl(rawUrl));
+          html += `<figure class="md-figure"><img class="md-img" src="${url}" data-raw-src="${escapeHTML(rawUrl)}" alt="${alt}" loading="lazy" decoding="async" />${caption}</figure>`;
+        }
         continue;
       }
 
@@ -989,45 +1096,66 @@
     return html;
   }
 
+  function stripMarkdownCode(text) {
+    return String(text || '')
+      .replace(/```[\s\S]*?```/g, ' ')
+      .replace(/~~~[\s\S]*?~~~/g, ' ')
+      .replace(/`[^`\n]+`/g, ' ');
+  }
+
+  function extractPostMediaAttachments(body, postTitle = '') {
+    const cleaned = stripMarkdownCode(body);
+    const seen = new Set();
+    const out = [];
+    const re = /!\[([^\]]*)\]\(([^)\s]+)\)/g;
+    let m;
+    let idx = 0;
+    while ((m = re.exec(cleaned)) !== null) {
+      const alt = String(m[1] || '').trim();
+      const rawUrl = String(m[2] || '').trim();
+      if (!LOCAL_MEDIA_URL_RE.test(rawUrl) || seen.has(rawUrl)) continue;
+      seen.add(rawUrl);
+      idx++;
+      const filename = rawUrl.slice('/media/'.length);
+      const ext = filename.slice(filename.lastIndexOf('.') + 1).toLowerCase();
+      const isVideo = isVideoUrl(rawUrl);
+      const label = alt || (postTitle ? `${postTitle}-${idx}` : `${isVideo ? 'video' : 'image'}-${idx}`);
+      out.push({
+        url: rawUrl,
+        filename,
+        ext,
+        isVideo,
+        alt,
+        label,
+        downloadUrl: `${withBase(rawUrl)}?download=1&name=${encodeURIComponent(label)}`,
+        markdown: `![${alt}](${rawUrl})`
+      });
+    }
+    return out;
+  }
+
   function stripMarkdownToPlain(post) {
     const plainBody = (post.body || '')
       .replace(/```[\s\S]*?```/g, m => m.replace(/```[^\n]*\n?|\n?```/g, ''))
-      .replace(/!\[([^\]]*)\]\([^)\s]+\)/g, (_, alt) => (alt ? t('imgAltNamed', { alt }) : t('imgAlt')))
+      .replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, '')
       .replace(/^#{1,6}\s+/gm, '')
       .replace(/^>\s+/gm, '')
       .replace(/\*\*([^*]+)\*\*/g, '$1')
       .replace(/`([^`]+)`/g, '$1')
-      .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '$1 ($2)');
-    return `${post.title}\n\n${plainBody}`.trim();
+      .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '$1 ($2)')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim();
+    return [post.title, plainBody].filter(Boolean).join('\n\n').trim();
   }
 
   async function loadMediaConfig() {
     try {
       const { ok, data } = await apiFetch('/api/media/config');
       if (ok) {
-        mediaConfig.r2Configured = !!data.r2Configured;
-        mediaConfig.publicUrl = data.publicUrl || null;
-        if (!state.edit && getActivePost()) renderPaper(false);
+        if (Number(data.chunkSize) > 0) mediaConfig.chunkSize = Number(data.chunkSize);
+        if (Number(data.maxBytes) > 0) mediaConfig.maxBytes = Number(data.maxBytes);
       }
     } catch {}
-  }
-
-  async function syncPostMedia(post) {
-    const localUrls = extractLocalMediaUrls(post.body);
-    if (!localUrls.length) return { ok: true, map: {}, uploaded: 0, skipped: 0 };
-    if (!mediaConfig.r2Configured) {
-      return { ok: false, unconfigured: true, count: localUrls.length, map: {} };
-    }
-    showToast(t('toastSyncingR2', { n: localUrls.length }));
-    const { ok, data } = await apiFetch('/api/media/sync', {
-      method: 'POST',
-      body: JSON.stringify({ files: localUrls })
-    });
-    if (!ok) {
-      showToast(data.error || t('toastSyncFailed'));
-      return { ok: false, error: data.error, map: {} };
-    }
-    return { ok: true, ...data };
   }
 
   function openLightbox(src, alt) {
@@ -1135,8 +1263,6 @@
         flushPendingSaves();
         await apiFetch('/api/auth/logout', { method: 'POST' });
         appConfig.isAdmin = false;
-        mediaConfig.r2Configured = false;
-        mediaConfig.publicUrl = null;
         applyAuthChrome();
         await loadAllFromServer({ preserveActive: true });
         showToast(t('signedOut'));
@@ -1262,14 +1388,19 @@
 
   function scheduleSave(id, delay = 450) {
     if (!id) return;
+    const post = getPostById(id);
+    if (!post) return;
+    // Always persist latest local edits to localStorage dirty backup, even in conflict state
+    writeDirty(post);
     if (conflictIds.has(id)) {
       setStatus(t('statusChanged'), 'error');
       return;
     }
-    const post = getPostById(id);
-    if (!post) return;
-    writeDirty(post);
     setStatus(t('statusUnsaved'), 'saving');
+    if (inFlight.has(id)) {
+      pendingResave.add(id);
+      return;
+    }
     if (saveTimers.has(id)) clearTimeout(saveTimers.get(id));
     saveTimers.set(id, setTimeout(() => {
       saveTimers.delete(id);
@@ -1282,8 +1413,8 @@
     const post = getPostById(id);
     if (!post) return false;
 
-    if (inFlight.get(id)) {
-      scheduleSave(id, 200);
+    if (inFlight.has(id)) {
+      pendingResave.add(id);
       return false;
     }
 
@@ -1300,9 +1431,13 @@
     const snapshotJSON = JSON.stringify(snapshot);
     const endpoint = isAbout ? '/api/about' : `/api/posts/${encodeURIComponent(id)}`;
 
-    inFlight.set(id, true);
+    let resolveInFlight;
+    const flightPromise = new Promise(r => { resolveInFlight = r; });
+    inFlight.set(id, flightPromise);
+    pendingResave.delete(id);
     setStatus(t('statusSaving'), 'saving');
 
+    let needFollowUp = false;
     try {
       const { ok, status, data } = await apiFetch(endpoint, {
         method: 'PUT',
@@ -1312,6 +1447,7 @@
 
       if (status === 409) {
         conflictIds.add(id);
+        writeDirty(post);
         setStatus(t('statusChanged'), 'error');
         showToast(t('toastOtherDevice'));
         return false;
@@ -1332,12 +1468,12 @@
         body: post.body,
         version: snapshot.version
       });
-      if (latestJSON === snapshotJSON) {
+      if (latestJSON === snapshotJSON && !pendingResave.has(id)) {
         clearDirty(id);
         setStatus(t('statusSavedAt', { time: formatTime() }), '');
       } else {
         writeDirty(post);
-        scheduleSave(id, 200);
+        needFollowUp = true;
       }
       return true;
     } catch {
@@ -1345,11 +1481,18 @@
       return false;
     } finally {
       inFlight.delete(id);
+      resolveInFlight();
+      if (needFollowUp && !conflictIds.has(id) && getPostById(id)) {
+        pendingResave.delete(id);
+        persistPost(id, { keepalive });
+      }
     }
   }
 
   function flushPendingSaves() {
-    for (const [id, timer] of saveTimers.entries()) {
+    // Snapshot keys first so Map mutations inside persistPost can never cause an infinite loop
+    const pendingEntries = Array.from(saveTimers.entries());
+    for (const [id, timer] of pendingEntries) {
       clearTimeout(timer);
       saveTimers.delete(id);
       persistPost(id, { keepalive: true });
@@ -1362,6 +1505,15 @@
       clearTimeout(saveTimers.get(id));
       saveTimers.delete(id);
     }
+    // Flush latest local edits before moving to .trash/ so trash preserves latest draft
+    if (inFlight.has(id)) {
+      try { await inFlight.get(id); } catch {}
+    }
+    if (!conflictIds.has(id) && (readDirtyMap()[id] || pendingResave.has(id))) {
+      pendingResave.delete(id);
+      try { await persistPost(id); } catch {}
+    }
+    pendingResave.delete(id);
     try {
       const { ok, data } = await apiFetch(`/api/posts/${encodeURIComponent(id)}`, { method: 'DELETE' });
       if (!ok) {
@@ -1710,57 +1862,34 @@
     }
   }
 
-  async function openPlatformPublish(platform, post) {
-    const pageUrl = `${location.origin}${location.pathname}#${post.id}`;
-    const shortText = `${post.title}\n${pageUrl}`;
-    const localUrls = extractLocalMediaUrls(post.body);
-    let mediaMap = {};
-    let syncedNote = '';
-
-    if (localUrls.length && ['Dev.to', 'Zhihu', 'Juejin', 'WeChat'].includes(platform)) {
-      if (mediaConfig.r2Configured) {
-        const res = await syncPostMedia(post);
-        if (!res.ok) return;
-        mediaMap = res.map || {};
-        syncedNote = res.uploaded ? t('noteR2Uploaded', { n: res.uploaded }) : t('noteR2Ready');
-      } else {
-        syncedNote = t('noteLocalNoR2', { n: localUrls.length });
+  function copyPostFormat(kind, post) {
+    if (!post) return;
+    if (kind === 'plain') {
+      copyToClipboard(stripMarkdownToPlain(post));
+      showToast(t('toastCopiedPlain'));
+      return;
+    }
+    if (kind === 'markdown') {
+      copyToClipboard(serializeMarkdown(post));
+      showToast(t('toastCopiedMd'));
+      return;
+    }
+    if (kind === 'rich') {
+      const localImages = extractLocalImageUrls(stripMarkdownCode(post.body));
+      if (post.draft && localImages.length) {
+        showToast(t('toastDraftRichBlocked'));
+        return;
       }
+      const absOrigin = `${location.origin}${BASE_PATH}`;
+      const absBody = String(post.body || '').replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (match, alt, url) => {
+        if (!LOCAL_MEDIA_URL_RE.test(url)) return match;
+        if (isVideoUrl(url)) return '';
+        return `![${alt}](${absOrigin}${url})`;
+      });
+      const richHtml = renderMarkdown(absBody);
+      copyRichToClipboard(richHtml, stripMarkdownToPlain(post));
+      showToast(t('toastCopiedRich'));
     }
-
-    const mappedBody = replaceMediaUrls(post.body || '', mediaMap);
-    const mappedPost = { ...post, body: mappedBody };
-    const fullMd = serializeMarkdown(mappedPost);
-    const richHtml = renderMarkdown(mappedBody);
-    const plain = stripMarkdownToPlain(mappedPost);
-
-    if (platform === 'X') {
-      const url = `https://x.com/intent/post?text=${encodeURIComponent(post.title)}&url=${encodeURIComponent(pageUrl)}`;
-      copyToClipboard(shortText);
-      window.open(url, '_blank', 'noopener');
-    } else if (platform === 'Bluesky') {
-      const url = `https://bsky.app/intent/compose?text=${encodeURIComponent(shortText)}`;
-      copyToClipboard(shortText);
-      window.open(url, '_blank', 'noopener');
-    } else if (platform === 'Dev.to') {
-      const prefill = `---\ntitle: ${post.title}\npublished: false\ntags: ${(post.tags || []).slice(0, 4).join(', ')}\n---\n\n${mappedBody}`;
-      const url = `https://dev.to/new?prefill=${encodeURIComponent(prefill)}`;
-      copyToClipboard(prefill);
-      window.open(url, '_blank', 'noopener');
-    } else if (platform === 'Zhihu') {
-      copyRichToClipboard(richHtml, mappedBody);
-      window.open('https://zhuanlan.zhihu.com/write', '_blank', 'noopener');
-    } else if (platform === 'Juejin') {
-      copyRichToClipboard(richHtml, fullMd);
-      window.open('https://juejin.cn/editor/drafts/new', '_blank', 'noopener');
-    } else if (platform === 'Xiaohongshu') {
-      copyToClipboard(plain);
-      window.open('https://creator.xiaohongshu.com/publish/publish', '_blank', 'noopener');
-    } else if (platform === 'WeChat') {
-      copyRichToClipboard(richHtml, fullMd);
-      window.open('https://mp.weixin.qq.com/', '_blank', 'noopener');
-    }
-    showToast(t('toastCopiedAndOpened', { note: syncedNote }));
   }
 
   function renderPaper(animate = false) {
@@ -1787,21 +1916,31 @@
       ? `<span class="article-syn">${t('syncedTo')}${linkEntries.map(([k, v]) => `<a href="${escapeHTML(v)}" target="_blank" rel="noopener">${escapeHTML(k)}</a>`).join(' · ')}</span>`
       : '';
 
-    const localImageUrls = extractLocalMediaUrls(post.body);
-    const r2SyncBtnHTML = localImageUrls.length
-      ? (mediaConfig.r2Configured
-          ? `<button class="bevel-btn" type="button" id="dist-sync-r2-btn">${t('syncImagesBtn', { n: localImageUrls.length })}</button>`
-          : `<span class="dist-media-note">${t('localImagesCount', { n: localImageUrls.length })}</span>`)
-      : '';
+    const attachments = extractPostMediaAttachments(post.body, post.title || post.id);
+    const attachmentsHTML = attachments.length ? `
+      <div class="post-media-bar">
+        <span class="dist-label">${t('postMediaLabel')}</span>
+        ${attachments.map(item => `
+          <span class="post-media-chip">
+            <span class="post-media-kind">${escapeHTML(item.isVideo ? item.ext : 'img')}</span>
+            <span class="post-media-label" title="${escapeHTML(item.filename)}">${escapeHTML(item.label)}</span>
+            <a class="post-media-action" href="${escapeHTML(item.downloadUrl)}" download>${t('downloadOriginal')}</a>
+            <button class="post-media-action" type="button" data-copy-ref="${escapeHTML(item.markdown)}">${t('copyRefBtn')}</button>
+          </span>
+        `).join('')}
+      </div>
+    ` : '';
 
     const distHTML = (post.isAbout || !canEdit()) ? '' : `
       <section class="dist-strip">
         <div class="dist-bar">
           <span class="dist-label">${t('shareLabel')}</span>
-          ${PLATFORMS.map(p => `<button class="dist-plat-link" type="button" data-plat="${p}">${platformLabel(p)}</button>`).join('')}
-          ${r2SyncBtnHTML}
+          <button class="dist-plat-link" type="button" data-copy-kind="plain">${t('copyTextBtn')}</button>
+          <button class="dist-plat-link" type="button" data-copy-kind="markdown">${t('copyMdBtn')}</button>
+          <button class="dist-plat-link" type="button" data-copy-kind="rich">${t('copyRichBtn')}</button>
           <button class="bevel-btn dist-toggle-btn" type="button" id="dist-toggle-btn">${state.linkFormOpen ? t('collapse') : t('recordLink')}</button>
         </div>
+        ${attachmentsHTML}
         ${linkEntries.length ? `
           <div class="links-record-list">
             ${linkEntries.map(([k, v]) => `
@@ -1865,22 +2004,19 @@
       });
     });
 
-    const syncR2Btn = document.getElementById('dist-sync-r2-btn');
-    if (syncR2Btn) {
-      syncR2Btn.addEventListener('click', async () => {
-        const res = await syncPostMedia(post);
-        if (res.ok) {
-          showToast(t('toastSyncedR2', { uploaded: res.uploaded, skipped: res.skipped }));
-        }
-      });
-    }
-
     elArticle.querySelectorAll('.md-img, .md-img-inline').forEach(img => {
       img.addEventListener('click', () => openLightbox(img.dataset.rawSrc || img.getAttribute('src'), img.getAttribute('alt')));
     });
 
-    elArticle.querySelectorAll('[data-plat]').forEach(btn => {
-      btn.addEventListener('click', () => openPlatformPublish(btn.dataset.plat, post));
+    elArticle.querySelectorAll('[data-copy-kind]').forEach(btn => {
+      btn.addEventListener('click', () => copyPostFormat(btn.dataset.copyKind, post));
+    });
+
+    elArticle.querySelectorAll('[data-copy-ref]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        copyToClipboard(btn.dataset.copyRef);
+        showToast(t('toastCopiedRef'));
+      });
     });
 
     elArticle.querySelectorAll('[data-del-link]').forEach(btn => {
@@ -1953,21 +2089,53 @@
     el.addEventListener('change', commitEditor);
   });
 
-  function insertMarkdownBlockAtCursor(snippets) {
-    if (!snippets.length) return;
+  function spliceMarkdownBlock(existingBody, start, end, snippets) {
     const text = snippets.join('\n\n');
-    const start = Number.isInteger(edBody.selectionStart) ? edBody.selectionStart : edBody.value.length;
-    const end = Number.isInteger(edBody.selectionEnd) ? edBody.selectionEnd : start;
-    const before = edBody.value.slice(0, start);
-    const after = edBody.value.slice(end);
+    const safeStart = Math.max(0, Math.min(existingBody.length, Number.isInteger(start) ? start : existingBody.length));
+    const safeEnd = Math.max(safeStart, Math.min(existingBody.length, Number.isInteger(end) ? end : safeStart));
+    const before = existingBody.slice(0, safeStart);
+    const after = existingBody.slice(safeEnd);
     const prefix = !before ? '' : (before.endsWith('\n\n') ? '' : (before.endsWith('\n') ? '\n' : '\n\n'));
     const suffix = !after ? '\n' : (after.startsWith('\n\n') ? '' : (after.startsWith('\n') ? '\n' : '\n\n'));
     const insert = `${prefix}${text}${suffix}`;
-    edBody.value = before + insert + after;
-    const caret = before.length + insert.length;
-    edBody.selectionStart = edBody.selectionEnd = caret;
-    edBody.focus();
-    commitEditor();
+    return {
+      body: before + insert + after,
+      caret: before.length + insert.length
+    };
+  }
+
+  function insertMarkdownBlockForTarget(targetPostId, capturedStart, capturedEnd, snippets) {
+    if (!snippets.length) return { insertedIntoActive: false, post: null };
+    const post = getPostById(targetPostId);
+    if (!post) return { insertedIntoActive: false, post: null };
+
+    if (state.activeId === targetPostId && state.edit) {
+      // Never overwrite text the user selected while the upload was in progress
+      const curStart = Number.isInteger(edBody.selectionStart) ? edBody.selectionStart : capturedStart;
+      const curEnd = Number.isInteger(edBody.selectionEnd) ? edBody.selectionEnd : capturedEnd;
+      let insertPos = Math.max(0, Math.min(edBody.value.length, curEnd));
+      if (curStart !== curEnd) {
+        const lineEnd = edBody.value.indexOf('\n', insertPos);
+        insertPos = lineEnd === -1 ? edBody.value.length : lineEnd;
+      }
+      const res = spliceMarkdownBlock(edBody.value, insertPos, insertPos, snippets);
+      edBody.value = res.body;
+      edBody.selectionStart = edBody.selectionEnd = res.caret;
+      edBody.focus();
+      commitEditor();
+      return { insertedIntoActive: true, post };
+    }
+
+    // User switched posts or left edit mode mid-upload: append safely to original postId only
+    const res = spliceMarkdownBlock(post.body || '', (post.body || '').length, (post.body || '').length, snippets);
+    post.body = res.body;
+    writeDirty(post);
+    scheduleSave(targetPostId, 200);
+    renderPostList(false, true);
+    if (state.activeId === targetPostId && !state.edit) {
+      renderPaper(false);
+    }
+    return { insertedIntoActive: false, post };
   }
 
   function cleanAltFromFile(file) {
@@ -1976,43 +2144,176 @@
     return raw.replace(/[[\]()]/g, '');
   }
 
-  async function uploadImageFiles(fileList) {
+  function sleepMs(ms) {
+    return new Promise(resolve => setTimeout(resolve, ms));
+  }
+
+  function putChunkWithProgress(url, blob, onProgress) {
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('PUT', url, true);
+      xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+      xhr.upload.addEventListener('progress', e => {
+        if (e.lengthComputable && typeof onProgress === 'function') {
+          onProgress(e.loaded);
+        }
+      });
+      xhr.addEventListener('load', () => {
+        let data = {};
+        try { data = JSON.parse(xhr.responseText || '{}'); } catch {}
+        resolve({ ok: xhr.status >= 200 && xhr.status < 300, status: xhr.status, data });
+      });
+      xhr.addEventListener('error', () => reject(new Error('Network error')));
+      xhr.addEventListener('abort', () => reject(new Error('Upload aborted')));
+      xhr.send(blob);
+    });
+  }
+
+  async function uploadSingleMediaChunked(file, onPct) {
+    const initRes = await apiFetch('/api/media/uploads', {
+      method: 'POST',
+      body: JSON.stringify({
+        filename: file.name || 'media',
+        size: file.size,
+        contentType: file.type || ''
+      })
+    });
+    if (!initRes.ok) {
+      throw new Error(initRes.data.error || t('toastImgUploadFailed'));
+    }
+
+    const { uploadId, chunkSize } = initRes.data;
+    const stepSize = Number(chunkSize) || mediaConfig.chunkSize || (32 * 1024 * 1024);
+    let offset = Number(initRes.data.offset) || 0;
+
+    try {
+      while (offset < file.size) {
+        const end = Math.min(file.size, offset + stepSize);
+        const slice = file.slice(offset, end);
+        let chunkDone = false;
+        let lastErr = null;
+
+        for (let attempt = 0; attempt < 3; attempt++) {
+          try {
+            const res = await putChunkWithProgress(
+              withBase(`/api/media/uploads/${encodeURIComponent(uploadId)}?offset=${offset}`),
+              slice,
+              loaded => {
+                if (typeof onPct === 'function') {
+                  onPct(Math.min(99, Math.round(((offset + loaded) / file.size) * 100)));
+                }
+              }
+            );
+            if (res.ok) {
+              offset = Number(res.data.offset);
+              chunkDone = true;
+              break;
+            }
+            if (res.status === 409) {
+              if (Number.isInteger(res.data.expectedOffset)) {
+                offset = res.data.expectedOffset;
+                chunkDone = true;
+                break;
+              }
+              lastErr = new Error(res.data.error || 'Chunk upload in progress');
+            } else if (res.status >= 400 && res.status < 500) {
+              throw new Error(res.data.error || t('toastImgUploadFailed'));
+            } else {
+              lastErr = new Error(res.data.error || `HTTP ${res.status}`);
+            }
+          } catch (err) {
+            if (err && !/Network error|HTTP 5/.test(err.message)) {
+              throw err;
+            }
+            lastErr = err;
+          }
+          if (attempt < 2) await sleepMs(500 * (attempt + 1));
+        }
+
+        if (!chunkDone) {
+          throw lastErr || new Error(t('toastImgUploadFailed'));
+        }
+        if (typeof onPct === 'function') {
+          onPct(Math.min(99, Math.round((offset / file.size) * 100)));
+        }
+      }
+
+      const doneRes = await apiFetch(`/api/media/uploads/${encodeURIComponent(uploadId)}/complete`, {
+        method: 'POST',
+        body: JSON.stringify({})
+      });
+      if (!doneRes.ok) {
+        throw new Error(doneRes.data.error || t('toastImgUploadFailed'));
+      }
+      if (typeof onPct === 'function') onPct(100);
+      return doneRes.data;
+    } catch (err) {
+      apiFetch(`/api/media/uploads/${encodeURIComponent(uploadId)}`, { method: 'DELETE' }).catch(() => {});
+      throw err;
+    }
+  }
+
+  async function uploadImageFiles(fileList, { fromDrop = false } = {}) {
     const files = Array.from(fileList || []).filter(f => f && f.size > 0);
     if (!files.length || uploadingImages) return;
-    const allowed = ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/avif'];
-    const valid = files.filter(f => allowed.includes(f.type) || /\.(png|jpe?g|webp|gif|avif)$/i.test(f.name || ''));
+    const activePost = getActivePost();
+    if (!activePost || !canEdit()) return;
+
+    const allowedImages = ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/avif'];
+    const allowedVideos = ['video/mp4', 'video/webm', 'video/quicktime'];
+    const isImg = f => allowedImages.includes(f.type) || /\.(png|jpe?g|webp|gif|avif)$/i.test(f.name || '');
+    const isVid = f => allowedVideos.includes(f.type) || /\.(mp4|webm|mov)$/i.test(f.name || '');
+    const valid = files.filter(f => isImg(f) || isVid(f));
     if (!valid.length) {
       showToast(t('toastImgUnsupported'));
       return;
     }
 
+    // Bind upload target to originating postId & selection (prevents cross-post insertion race)
+    const targetPostId = activePost.id;
+    const capturedStart = Number.isInteger(edBody.selectionStart) ? edBody.selectionStart : edBody.value.length;
+    const capturedEnd = Number.isInteger(edBody.selectionEnd) ? edBody.selectionEnd : capturedStart;
+
+    const looksLikePhotosPoster =
+      fromDrop &&
+      valid.length === 1 &&
+      !isVid(valid[0]) &&
+      (valid[0].type === 'image/jpeg' || /\.jpe?g$/i.test(valid[0].name || '')) &&
+      valid[0].size < 80 * 1024;
+
     uploadingImages = true;
     if (elEdImgBtn) elEdImgBtn.disabled = true;
     const snippets = [];
+    let insertedVideos = 0;
     try {
       for (let i = 0; i < valid.length; i++) {
         const file = valid[i];
-        showToast(valid.length > 1 ? t('toastImgUploadingMany', { i: i + 1, total: valid.length }) : t('toastImgUploadingOne'));
-        const res = await fetch(withBase('/api/media'), {
-          method: 'POST',
-          headers: { 'Content-Type': file.type || 'application/octet-stream' },
-          body: file
-        });
-        let data = {};
-        try { data = await res.json(); } catch {}
-        if (!res.ok) {
-          showToast(data.error || t('toastImgUploadFailed'));
-          break;
-        }
         const alt = cleanAltFromFile(file);
+        let lastPct = -1;
+        showToast(t('toastMediaUploadingPct', { i: i + 1, total: valid.length, pct: 0 }));
+        const data = await uploadSingleMediaChunked(file, pct => {
+          if (pct !== lastPct && (pct === 100 || pct - lastPct >= 5)) {
+            lastPct = pct;
+            showToast(t('toastMediaUploadingPct', { i: i + 1, total: valid.length, pct }));
+          }
+        });
         snippets.push(`![${alt}](${data.url})`);
+        if (data.isVideo) insertedVideos++;
       }
       if (snippets.length) {
-        insertMarkdownBlockAtCursor(snippets);
-        showToast(t('toastImgInserted', { n: snippets.length }));
+        const { insertedIntoActive, post } = insertMarkdownBlockForTarget(targetPostId, capturedStart, capturedEnd, snippets);
+        if (!insertedIntoActive && post) {
+          showToast(t('toastMediaInsertedOther', { n: snippets.length, title: post.title || post.id }));
+        } else if (looksLikePhotosPoster) {
+          showToast(t('toastPhotosPosterTip'));
+        } else {
+          showToast(insertedVideos
+            ? t('toastMediaInserted', { n: snippets.length })
+            : t('toastImgInserted', { n: snippets.length }));
+        }
       }
-    } catch {
-      showToast(t('toastImgUploadFailed'));
+    } catch (err) {
+      showToast((err && err.message) || t('toastImgUploadFailed'));
     } finally {
       uploadingImages = false;
       if (elEdImgBtn) elEdImgBtn.disabled = false;
@@ -2022,7 +2323,7 @@
   if (elEdImgBtn && elFileImage) {
     elEdImgBtn.addEventListener('click', () => elFileImage.click());
     elFileImage.addEventListener('change', () => {
-      uploadImageFiles(elFileImage.files);
+      uploadImageFiles(elFileImage.files, { fromDrop: false });
       elFileImage.value = '';
     });
   }
@@ -2030,16 +2331,28 @@
   edBody.addEventListener('paste', e => {
     const items = e.clipboardData && e.clipboardData.items;
     if (!items) return;
-    const images = [];
+    const mediaFiles = [];
     for (const item of items) {
-      if (item.kind === 'file' && item.type.startsWith('image/')) {
+      if (item.kind === 'file' && (item.type.startsWith('image/') || item.type.startsWith('video/'))) {
         const f = item.getAsFile();
-        if (f) images.push(f);
+        if (f) mediaFiles.push(f);
       }
     }
-    if (images.length) {
+    if (mediaFiles.length) {
       e.preventDefault();
-      uploadImageFiles(images);
+      uploadImageFiles(mediaFiles, { fromDrop: false });
+    }
+  });
+
+  // Prevent dropped files anywhere on the window from hijacking/navigating the tab
+  window.addEventListener('dragover', e => {
+    if (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files')) {
+      e.preventDefault();
+    }
+  });
+  window.addEventListener('drop', e => {
+    if (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files')) {
+      e.preventDefault();
     }
   });
 
@@ -2058,11 +2371,9 @@
     edBody.classList.remove('is-drop-target');
     const files = e.dataTransfer && e.dataTransfer.files;
     if (!files || !files.length) return;
-    const images = Array.from(files).filter(f => f.type.startsWith('image/') || /\.(png|jpe?g|webp|gif|avif)$/i.test(f.name || ''));
-    if (images.length) {
-      e.preventDefault();
-      uploadImageFiles(images);
-    }
+    e.preventDefault();
+    e.stopPropagation();
+    uploadImageFiles(files, { fromDrop: true });
   });
 
   edBody.addEventListener('keydown', e => {
@@ -2368,10 +2679,36 @@
 
   elTbStatus.addEventListener('click', async () => {
     if (conflictIds.size) {
-      for (const id of conflictIds) clearDirty(id);
-      conflictIds.clear();
+      const dirtyMap = readDirtyMap();
+      let backedUp = 0;
+      for (const id of Array.from(conflictIds)) {
+        const localCopy = dirtyMap[id] || getPostById(id);
+        if (localCopy && canEdit()) {
+          try {
+            const { ok } = await apiFetch('/api/posts', {
+              method: 'POST',
+              body: JSON.stringify({
+                title: `[Conflict] ${localCopy.title || id}`,
+                date: localCopy.date || todayISO(),
+                tags: Array.isArray(localCopy.tags) ? localCopy.tags : [],
+                draft: true,
+                links: localCopy.links || {},
+                body: localCopy.body || ''
+              })
+            });
+            if (ok) {
+              backedUp++;
+              clearDirty(id);
+              conflictIds.delete(id);
+            }
+          } catch {}
+        } else {
+          clearDirty(id);
+          conflictIds.delete(id);
+        }
+      }
       await loadAllFromServer({ preserveActive: true });
-      showToast(t('toastPulledLatest'));
+      showToast(backedUp ? t('toastConflictBackedUp') : t('toastPulledLatest'));
     } else if (elTbStatus.classList.contains('is-error')) {
       await loadAllFromServer({ preserveActive: true });
     }
@@ -2459,6 +2796,173 @@
     elFileImport.value = '';
   });
 
+  // Media Orphan GC & Reverse Reference Modal (Admin only)
+  function closeGcModal() {
+    if (elGcBackdrop) elGcBackdrop.classList.remove('visible');
+    currentGcData = null;
+  }
+
+  function renderGcTab() {
+    if (!currentGcData) return;
+    const data = currentGcData;
+    const orphans = Array.isArray(data.orphans) ? data.orphans : [];
+    const referenced = Array.isArray(data.referenced) ? data.referenced : [];
+    if (elGcTabOrphans) {
+      elGcTabOrphans.textContent = t('gcTabOrphans', { n: orphans.length });
+      elGcTabOrphans.classList.toggle('active', currentGcTab === 'orphans');
+    }
+    if (elGcTabRefs) {
+      elGcTabRefs.textContent = t('gcTabRefs', { n: referenced.length });
+      elGcTabRefs.classList.toggle('active', currentGcTab === 'refs');
+    }
+
+    if (currentGcTab === 'refs') {
+      elGcConfirm.disabled = true;
+      elGcSummary.textContent = t('gcRefsSummary', { n: referenced.length });
+      if (!referenced.length) {
+        elGcList.innerHTML = `<div class="gc-empty">${t('gcRefsEmpty')}</div>`;
+        return;
+      }
+      elGcList.innerHTML = referenced
+        .map(item => {
+          const chips = (item.refs || [])
+            .map(r => {
+              const badge = r.inTrash ? '[Trash] ' : (r.isAbout ? '' : (r.draft ? '[Draft] ' : ''));
+              const clickAttr = r.inTrash ? 'disabled' : `data-gc-jump="${escapeHTML(r.id)}"`;
+              return `<button class="gc-ref-link" type="button" ${clickAttr}>${escapeHTML(badge + (r.title || r.id))}</button>`;
+            })
+            .join('');
+          const md = `![](/media/${item.filename})`;
+          return `
+            <div class="gc-row gc-row-ref">
+              <div class="gc-row-top">
+                <span class="gc-name" title="${escapeHTML(item.filename)}">${escapeHTML(item.filename)}</span>
+                <span class="gc-size">${escapeHTML(formatBytes(item.size))} <button class="gc-copy-btn" type="button" data-gc-copy="${escapeHTML(md)}">${t('copyRefBtn')}</button></span>
+              </div>
+              <div class="gc-ref-chips">${chips}</div>
+            </div>
+          `;
+        })
+        .join('');
+      elGcList.querySelectorAll('[data-gc-jump]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const id = btn.dataset.gcJump;
+          if (!id) return;
+          closeGcModal();
+          flushPendingSaves();
+          if (id === '__about__') {
+            state.nav = 'about';
+            state.activeId = '__about__';
+          } else {
+            state.nav = 'all';
+            state.scope = 'all';
+            state.tag = null;
+            state.activeId = id;
+          }
+          state.edit = false;
+          renderAll(false);
+        });
+      });
+      elGcList.querySelectorAll('[data-gc-copy]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          copyToClipboard(btn.dataset.gcCopy);
+          showToast(t('toastCopiedRef'));
+        });
+      });
+      return;
+    }
+
+    if (data.blocked) {
+      elGcSummary.textContent = t('gcBlocked');
+      elGcList.innerHTML = (data.parseErrors || [])
+        .map(e => `<div class="gc-blocked">${escapeHTML(e.file)}: ${escapeHTML(e.error)}</div>`)
+        .join('');
+      elGcConfirm.disabled = true;
+      return;
+    }
+    const graceNote = data.graceProtected ? t('gcGraceNote', { n: data.graceProtected }) : '';
+    if (!orphans.length) {
+      elGcSummary.textContent = t('gcEmpty') + graceNote;
+      elGcList.innerHTML = `<div class="gc-empty">${t('gcEmpty')}</div>`;
+      elGcConfirm.disabled = true;
+      return;
+    }
+    elGcSummary.textContent = t('gcSummary', { n: orphans.length, size: formatBytes(data.totalBytes) }) + graceNote;
+    elGcList.innerHTML = orphans
+      .map(item => `<div class="gc-row"><span class="gc-name">${escapeHTML(item.filename)}</span><span class="gc-size">${escapeHTML(formatBytes(item.size))}</span></div>`)
+      .join('');
+    elGcConfirm.disabled = false;
+  }
+
+  async function openGcModal() {
+    if (!canEdit() || !elGcBackdrop) return;
+    currentGcTab = 'orphans';
+    currentGcData = null;
+    elGcBackdrop.classList.add('visible');
+    elGcSummary.textContent = t('gcScanning');
+    elGcList.innerHTML = '';
+    elGcConfirm.disabled = true;
+
+    try {
+      const { ok, data } = await apiFetch('/api/media/orphans');
+      if (!ok) {
+        elGcSummary.textContent = data.error || t('gcFailed');
+        return;
+      }
+      currentGcData = data;
+      renderGcTab();
+    } catch {
+      elGcSummary.textContent = t('gcFailed');
+    }
+  }
+
+  if (elGcTabOrphans) {
+    elGcTabOrphans.addEventListener('click', () => {
+      currentGcTab = 'orphans';
+      renderGcTab();
+    });
+  }
+  if (elGcTabRefs) {
+    elGcTabRefs.addEventListener('click', () => {
+      currentGcTab = 'refs';
+      renderGcTab();
+    });
+  }
+  if (elBtnMediaGc) {
+    elBtnMediaGc.addEventListener('click', openGcModal);
+  }
+  if (elGcClose) {
+    elGcClose.addEventListener('click', closeGcModal);
+  }
+  if (elGcBackdrop) {
+    elGcBackdrop.addEventListener('click', e => {
+      if (e.target === elGcBackdrop) closeGcModal();
+    });
+  }
+  if (elGcConfirm) {
+    elGcConfirm.addEventListener('click', async () => {
+      const files = currentGcData && Array.isArray(currentGcData.orphans)
+        ? currentGcData.orphans.map(o => o.filename)
+        : [];
+      if (!files.length) return;
+      elGcConfirm.disabled = true;
+      try {
+        const { ok, data } = await apiFetch('/api/media/cleanup', {
+          method: 'POST',
+          body: JSON.stringify({ files })
+        });
+        if (!ok) {
+          showToast(data.error || t('gcFailed'));
+          return;
+        }
+        showToast(t('gcMoved', { n: data.movedCount, size: formatBytes(data.freedBytes) }));
+        closeGcModal();
+      } catch {
+        showToast(t('gcFailed'));
+      }
+    });
+  }
+
   // Delete/copy/export actions live exclusively in #paper-toolbar & Quick Look
 
   window.addEventListener('pagehide', () => {
@@ -2488,6 +2992,7 @@
     }
 
     if (e.key === 'Escape') {
+      if (elGcBackdrop && elGcBackdrop.classList.contains('visible')) { closeGcModal(); return; }
       if (elLoginBackdrop.classList.contains('visible')) { closeLoginModal(); return; }
       if (elImgLightbox.classList.contains('visible')) { closeLightbox(); return; }
       if (state.armedDeleteId) {

@@ -73,6 +73,7 @@
         <div id="sidebar-footer">
           <input id="file-import" type="file" accept=".md,.markdown,.txt" style="display:none" />
           <button class="sidebar-import-btn" id="btn-import" data-i18n="importBtn" type="button">+ Import .md</button>
+          <button class="sidebar-import-btn" id="btn-media-gc" data-i18n="mediaGcBtn" data-i18n-title="mediaGcBtnTip" type="button" title="Inspect & clean unreferenced media">Media GC</button>
         </div>
       </aside>
 
@@ -127,8 +128,8 @@
             <button class="bevel-btn toggle-status-btn" id="ed-draft-btn" type="button">Public</button>
           </div>
           <div class="ps-right" id="ps-edit-right" style="display:none;">
-            <input id="file-image" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/avif" multiple style="display:none" />
-            <button class="bevel-btn" id="ed-img-btn" data-i18n="imageBtn" data-i18n-title="imageBtnTip" type="button" title="Insert original images (paste or drag also works)">Image</button>
+            <input id="file-image" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/avif,video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov" multiple style="display:none" />
+            <button class="bevel-btn" id="ed-img-btn" data-i18n="imageBtn" data-i18n-title="imageBtnTip" type="button" title="Insert original images or videos (paste or drag also works)">Media</button>
             <button class="bevel-btn" id="ed-del-btn" type="button">Delete</button>
             <button class="bevel-btn tb-primary-bevel" id="ed-done-btn" data-i18n="doneBtn" type="button">Done</button>
           </div>
@@ -246,6 +247,25 @@
         <button class="aqua-btn" id="login-submit" data-i18n="signInBtn" type="submit">Sign in</button>
       </div>
     </form>
+  </div>
+
+  <!-- Admin Media Inspection & Orphan Cleanup Modal -->
+  <div id="gc-backdrop" role="dialog" aria-modal="true" data-i18n-aria-label="gcAria" aria-label="Media cleanup">
+    <div id="gc-panel">
+      <div class="gc-header">
+        <div class="login-title" data-i18n="gcTitle">Media Cleanup</div>
+        <div class="gc-tabs" id="gc-tabs">
+          <button class="theme-opt active" id="gc-tab-orphans" data-gc-tab="orphans" type="button">Orphans</button>
+          <button class="theme-opt" id="gc-tab-refs" data-gc-tab="refs" type="button">Referenced</button>
+        </div>
+      </div>
+      <div class="login-desc" id="gc-summary"></div>
+      <div class="gc-list" id="gc-list"></div>
+      <div class="login-actions">
+        <button class="silver-btn" id="gc-close" data-i18n="closeBtn" type="button">Close</button>
+        <button class="aqua-btn" id="gc-confirm" data-i18n="gcMoveTrashBtn" type="button" disabled>Move to Trash</button>
+      </div>
+    </div>
   </div>
 
   <div id="toast" role="status" aria-live="polite"></div>
