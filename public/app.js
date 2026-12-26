@@ -61,6 +61,21 @@
       toastPhotosPosterTip: 'Inserted image — dragging videos from Photos.app only passes a thumbnail; drag from Finder for full video',
       toastMediaUploadingPct: 'Uploading {i}/{total} ({pct}%)…',
       toastMediaInsertedOther: 'Inserted {n} media file(s) into "{title}"',
+      utUploading: 'Uploading {i}/{total} · {name}',
+      utVerifying: 'Verifying & saving on server…',
+      utStalled: 'Connection slow / stalled — waiting ({s}s)…',
+      utRetrying: 'Network unstable — retrying chunk ({n}/{max})…',
+      utOffline: 'Network offline — waiting to reconnect…',
+      utTimeout: 'Upload stalled for {s}s (no response)',
+      utInterrupted: 'Upload interrupted: {reason}',
+      utDone: 'Uploaded {n} file(s) ({size})',
+      utCancelled: 'Upload cancelled',
+      utCancelBtn: 'Cancel',
+      utCloseBtn: 'Close',
+      utLeaveWarn: 'A media upload is still in progress. Leave this page?',
+      utPreparing: 'Preparing upload…',
+      utEtaSec: '~{s}s left',
+      utEtaMin: '~{m}m {s}s left',
       splitLeftTip: 'Drag to resize sidebar (double-click to reset)',
       listAria: 'Post list',
       scopeAll: 'All',
@@ -254,6 +269,21 @@
       toastPhotosPosterTip: '已插入图片——从 macOS 照片拖拽视频只会传出缩略图，请从访达拖入原视频',
       toastMediaUploadingPct: '正在上传 {i}/{total}（{pct}%）…',
       toastMediaInsertedOther: '已将 {n} 个媒体插入原文章《{title}》',
+      utUploading: '正在上传 {i}/{total} · {name}',
+      utVerifying: '已传完，正在校验并写入磁盘…',
+      utStalled: '网络较慢或无响应 — 已等待 {s} 秒…',
+      utRetrying: '网络不稳定 — 正在重试分片（{n}/{max}）…',
+      utOffline: '网络已断开 — 等待恢复连接…',
+      utTimeout: '连接超时（{s} 秒无数据响应）',
+      utInterrupted: '上传中断：{reason}',
+      utDone: '上传完成：{n} 个文件（{size}）',
+      utCancelled: '已取消上传',
+      utCancelBtn: '取消',
+      utCloseBtn: '关闭',
+      utLeaveWarn: '还有媒体文件正在上传，确定离开此页面吗？',
+      utPreparing: '正在初始化上传…',
+      utEtaSec: '剩余约 {s} 秒',
+      utEtaMin: '剩余约 {m} 分 {s} 秒',
       splitLeftTip: '拖动调整侧栏宽度（双击重置）',
       listAria: '文章列表',
       scopeAll: '全部',
@@ -501,6 +531,13 @@
   const elTbStatus = document.getElementById('tb-status');
   const elTbStatusText = document.getElementById('tb-status-text');
   const elToast = document.getElementById('toast');
+  const elUploadTray = document.getElementById('upload-tray');
+  const elUtTitle = document.getElementById('ut-title');
+  const elUtActionBtn = document.getElementById('ut-action-btn');
+  const elUtProgress = document.getElementById('ut-progress');
+  const elUtFill = document.getElementById('ut-fill');
+  const elUtStats = document.getElementById('ut-stats');
+  const elUtNote = document.getElementById('ut-note');
 
   const elPsFile = document.getElementById('ps-file');
   const elArtDelBtn = document.getElementById('art-del-btn');
@@ -2548,28 +2585,175 @@
     return new Promise(resolve => setTimeout(resolve, ms));
   }
 
-  function putChunkWithProgress(url, blob, onProgress) {
+  let utHideTimer = 0;
+  let activeUploadAbort = null;
+  let uploadCancelRequested = false;
+
+  function formatSpeed(bps) {
+    if (!Number.isFinite(bps) || bps <= 0) return '';
+    if (bps < 1024 * 1024) return `${(bps / 1024).toFixed(0)} KB/s`;
+    return `${(bps / (1024 * 1024)).toFixed(1)} MB/s`;
+  }
+
+  function formatEta(seconds) {
+    if (!Number.isFinite(seconds) || seconds < 0) return '';
+    const s = Math.ceil(seconds);
+    if (s < 60) return t('utEtaSec', { s });
+    const m = Math.floor(s / 60);
+    return t('utEtaMin', { m, s: s % 60 });
+  }
+
+  function hideUploadTray() {
+    clearTimeout(utHideTimer);
+    if (elUploadTray) {
+      elUploadTray.hidden = true;
+      elUploadTray.dataset.state = 'idle';
+    }
+  }
+
+  function updateUploadTray({ state: uState, title, pct, stats, note, autoHideMs = 0 }) {
+    if (!elUploadTray) return;
+    clearTimeout(utHideTimer);
+    elUploadTray.hidden = false;
+    elUploadTray.dataset.state = uState || 'uploading';
+    if (typeof title === 'string') elUtTitle.textContent = title;
+    if (typeof pct === 'number' && Number.isFinite(pct)) {
+      const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+      elUtFill.style.width = `${clamped}%`;
+      elUtProgress.setAttribute('aria-valuenow', String(clamped));
+    }
+    if (typeof stats === 'string') elUtStats.textContent = stats;
+    if (typeof note === 'string') elUtNote.textContent = note;
+    const isActive = uState === 'uploading' || uState === 'stalled' || uState === 'retrying' || uState === 'offline' || uState === 'verifying';
+    elUtActionBtn.textContent = isActive ? t('utCancelBtn') : t('utCloseBtn');
+    elUtActionBtn.disabled = uState === 'verifying';
+    if (autoHideMs > 0) {
+      utHideTimer = setTimeout(hideUploadTray, autoHideMs);
+    }
+  }
+
+  if (elUtActionBtn) {
+    elUtActionBtn.addEventListener('click', () => {
+      if (uploadingImages && activeUploadAbort) {
+        uploadCancelRequested = true;
+        activeUploadAbort();
+        return;
+      }
+      hideUploadTray();
+    });
+  }
+
+  window.addEventListener('beforeunload', e => {
+    if (uploadingImages) {
+      e.preventDefault();
+      e.returnValue = t('utLeaveWarn');
+      return e.returnValue;
+    }
+  });
+
+  window.addEventListener('offline', () => {
+    if (uploadingImages) {
+      updateUploadTray({ state: 'offline', note: t('utOffline') });
+    }
+  });
+
+  window.addEventListener('online', () => {
+    if (uploadingImages && elUploadTray && elUploadTray.dataset.state === 'offline') {
+      updateUploadTray({ state: 'uploading', note: '' });
+    }
+  });
+
+  function makeUploadError(message, { retryable = false, cancelled = false } = {}) {
+    const err = new Error(message);
+    err.retryable = retryable;
+    err.cancelled = cancelled;
+    return err;
+  }
+
+  function putChunkWithProgress(url, blob, { onProgress, onStall, onRegisterAbort, warnAfterMs = 6000, stallMs = 45000 } = {}) {
     return new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
+      let settled = false;
+      let lastProgressAt = Date.now();
+      let warnedStall = false;
+      let watchdog = 0;
+
+      const cleanup = () => {
+        if (watchdog) {
+          clearInterval(watchdog);
+          watchdog = 0;
+        }
+        if (typeof onRegisterAbort === 'function') onRegisterAbort(null);
+      };
+
+      const finishResolve = val => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        resolve(val);
+      };
+
+      const finishReject = err => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        reject(err);
+      };
+
+      if (typeof onRegisterAbort === 'function') {
+        onRegisterAbort(() => {
+          try { xhr.abort(); } catch {}
+          finishReject(makeUploadError(t('utCancelled'), { cancelled: true }));
+        });
+      }
+
+      watchdog = setInterval(() => {
+        if (settled) return;
+        if (navigator.onLine === false) {
+          if (typeof onStall === 'function') onStall('offline', 0);
+          return;
+        }
+        const idleMs = Date.now() - lastProgressAt;
+        if (idleMs >= stallMs) {
+          try { xhr.abort(); } catch {}
+          finishReject(makeUploadError(t('utTimeout', { s: Math.round(stallMs / 1000) }), { retryable: true }));
+        } else if (idleMs >= warnAfterMs) {
+          warnedStall = true;
+          if (typeof onStall === 'function') onStall('stalled', Math.round(idleMs / 1000));
+        }
+      }, 1000);
+
       xhr.open('PUT', url, true);
       xhr.setRequestHeader('Content-Type', 'application/octet-stream');
       xhr.upload.addEventListener('progress', e => {
-        if (e.lengthComputable && typeof onProgress === 'function') {
-          onProgress(e.loaded);
+        if (e.lengthComputable) {
+          lastProgressAt = Date.now();
+          if (warnedStall) {
+            warnedStall = false;
+            if (typeof onStall === 'function') onStall('ok', 0);
+          }
+          if (typeof onProgress === 'function') onProgress(e.loaded);
         }
       });
       xhr.addEventListener('load', () => {
         let data = {};
         try { data = JSON.parse(xhr.responseText || '{}'); } catch {}
-        resolve({ ok: xhr.status >= 200 && xhr.status < 300, status: xhr.status, data });
+        finishResolve({ ok: xhr.status >= 200 && xhr.status < 300, status: xhr.status, data });
       });
-      xhr.addEventListener('error', () => reject(new Error('Network error')));
-      xhr.addEventListener('abort', () => reject(new Error('Upload aborted')));
+      xhr.addEventListener('error', () => {
+        finishReject(makeUploadError(navigator.onLine === false ? t('utOffline') : 'Network error', { retryable: true }));
+      });
+      xhr.addEventListener('abort', () => {
+        finishReject(makeUploadError(t('utCancelled'), { cancelled: uploadCancelRequested }));
+      });
       xhr.send(blob);
     });
   }
 
-  async function uploadSingleMediaChunked(file, onPct) {
+  async function uploadSingleMediaChunked(file, { onProgress, onStatus } = {}) {
+    if (uploadCancelRequested) {
+      throw makeUploadError(t('utCancelled'), { cancelled: true });
+    }
     const initRes = await apiFetch('/api/media/uploads', {
       method: 'POST',
       body: JSON.stringify({
@@ -2579,28 +2763,41 @@
       })
     });
     if (!initRes.ok) {
-      throw new Error(initRes.data.error || t('toastImgUploadFailed'));
+      throw makeUploadError(initRes.data.error || t('toastImgUploadFailed'));
     }
 
     const { uploadId, chunkSize } = initRes.data;
-    const stepSize = Number(chunkSize) || mediaConfig.chunkSize || (32 * 1024 * 1024);
+    const stepSize = Number(chunkSize) || mediaConfig.chunkSize || (16 * 1024 * 1024);
     let offset = Number(initRes.data.offset) || 0;
+    const maxAttempts = 3;
 
     try {
       while (offset < file.size) {
+        if (uploadCancelRequested) {
+          throw makeUploadError(t('utCancelled'), { cancelled: true });
+        }
         const end = Math.min(file.size, offset + stepSize);
         const slice = file.slice(offset, end);
         let chunkDone = false;
         let lastErr = null;
 
-        for (let attempt = 0; attempt < 3; attempt++) {
+        for (let attempt = 0; attempt < maxAttempts; attempt++) {
+          if (uploadCancelRequested) {
+            throw makeUploadError(t('utCancelled'), { cancelled: true });
+          }
           try {
             const res = await putChunkWithProgress(
               withBase(`/api/media/uploads/${encodeURIComponent(uploadId)}?offset=${offset}`),
               slice,
-              loaded => {
-                if (typeof onPct === 'function') {
-                  onPct(Math.min(99, Math.round(((offset + loaded) / file.size) * 100)));
+              {
+                onRegisterAbort: fn => { activeUploadAbort = fn; },
+                onProgress: loaded => {
+                  if (typeof onProgress === 'function') {
+                    onProgress(Math.min(file.size, offset + loaded));
+                  }
+                },
+                onStall: (kind, secs) => {
+                  if (typeof onStatus === 'function') onStatus(kind, { secs });
                 }
               }
             );
@@ -2615,39 +2812,45 @@
                 chunkDone = true;
                 break;
               }
-              lastErr = new Error(res.data.error || 'Chunk upload in progress');
+              lastErr = makeUploadError(res.data.error || 'Chunk upload in progress', { retryable: true });
             } else if (res.status >= 400 && res.status < 500) {
-              throw new Error(res.data.error || t('toastImgUploadFailed'));
+              throw makeUploadError(res.data.error || t('toastImgUploadFailed'));
             } else {
-              lastErr = new Error(res.data.error || `HTTP ${res.status}`);
+              lastErr = makeUploadError(res.data.error || `HTTP ${res.status}`, { retryable: true });
             }
           } catch (err) {
-            if (err && !/Network error|HTTP 5/.test(err.message)) {
-              throw err;
-            }
+            if (err && err.cancelled) throw err;
+            if (!err || !err.retryable) throw err;
             lastErr = err;
           }
-          if (attempt < 2) await sleepMs(500 * (attempt + 1));
+          if (attempt < maxAttempts - 1) {
+            if (typeof onStatus === 'function') {
+              onStatus('retrying', { attempt: attempt + 2, max: maxAttempts, reason: lastErr ? lastErr.message : '' });
+            }
+            await sleepMs(900 * (attempt + 1));
+          }
         }
 
         if (!chunkDone) {
-          throw lastErr || new Error(t('toastImgUploadFailed'));
+          throw lastErr || makeUploadError(t('toastImgUploadFailed'));
         }
-        if (typeof onPct === 'function') {
-          onPct(Math.min(99, Math.round((offset / file.size) * 100)));
+        if (typeof onProgress === 'function') {
+          onProgress(Math.min(file.size, offset));
         }
       }
 
+      if (typeof onStatus === 'function') onStatus('verifying', {});
       const doneRes = await apiFetch(`/api/media/uploads/${encodeURIComponent(uploadId)}/complete`, {
         method: 'POST',
         body: JSON.stringify({})
       });
       if (!doneRes.ok) {
-        throw new Error(doneRes.data.error || t('toastImgUploadFailed'));
+        throw makeUploadError(doneRes.data.error || t('toastImgUploadFailed'));
       }
-      if (typeof onPct === 'function') onPct(100);
+      if (typeof onProgress === 'function') onProgress(file.size);
       return doneRes.data;
     } catch (err) {
+      activeUploadAbort = null;
       apiFetch(`/api/media/uploads/${encodeURIComponent(uploadId)}`, { method: 'DELETE' }).catch(() => {});
       throw err;
     }
@@ -2681,40 +2884,132 @@
       (valid[0].type === 'image/jpeg' || /\.jpe?g$/i.test(valid[0].name || '')) &&
       valid[0].size < 80 * 1024;
 
+    const totalAllBytes = valid.reduce((sum, f) => sum + (f.size || 0), 0);
+    let completedBytes = 0;
+
     uploadingImages = true;
+    uploadCancelRequested = false;
+    activeUploadAbort = null;
     if (elEdImgBtn) elEdImgBtn.disabled = true;
     const snippets = [];
     let insertedVideos = 0;
+
     try {
       for (let i = 0; i < valid.length; i++) {
         const file = valid[i];
         const alt = cleanAltFromFile(file);
-        let lastPct = -1;
-        showToast(t('toastMediaUploadingPct', { i: i + 1, total: valid.length, pct: 0 }));
-        const data = await uploadSingleMediaChunked(file, pct => {
-          if (pct !== lastPct && (pct === 100 || pct - lastPct >= 5)) {
-            lastPct = pct;
-            showToast(t('toastMediaUploadingPct', { i: i + 1, total: valid.length, pct }));
+        const displayName = file.name || 'media';
+        const titleStr = t('utUploading', { i: i + 1, total: valid.length, name: displayName });
+
+        let sampleBytes = 0;
+        let sampleTime = Date.now();
+        let emaBps = 0;
+        let lastUiAt = 0;
+
+        updateUploadTray({
+          state: navigator.onLine === false ? 'offline' : 'uploading',
+          title: titleStr,
+          pct: totalAllBytes > 0 ? (completedBytes / totalAllBytes) * 100 : 0,
+          stats: `0% · 0 B / ${formatBytes(file.size)}`,
+          note: navigator.onLine === false ? t('utOffline') : t('utPreparing')
+        });
+
+        const data = await uploadSingleMediaChunked(file, {
+          onProgress: fileLoaded => {
+            const now = Date.now();
+            const dtSec = (now - sampleTime) / 1000;
+            const dBytes = fileLoaded - sampleBytes;
+            if (dtSec >= 0.25 && dBytes > 0) {
+              const instBps = dBytes / dtSec;
+              emaBps = emaBps > 0 ? emaBps * 0.65 + instBps * 0.35 : instBps;
+              sampleBytes = fileLoaded;
+              sampleTime = now;
+            }
+            if (now - lastUiAt < 180 && fileLoaded < file.size) return;
+            lastUiAt = now;
+            const overallPct = totalAllBytes > 0
+              ? ((completedBytes + fileLoaded) / totalAllBytes) * 100
+              : 0;
+            const filePct = file.size > 0 ? Math.min(100, Math.round((fileLoaded / file.size) * 100)) : 0;
+            const speedStr = formatSpeed(emaBps);
+            const remainingBytes = Math.max(0, (totalAllBytes - completedBytes - fileLoaded));
+            const etaStr = emaBps > 1024 ? formatEta(remainingBytes / emaBps) : '';
+            const parts = [`${filePct}%`, `${formatBytes(fileLoaded)} / ${formatBytes(file.size)}`];
+            if (speedStr) parts.push(speedStr);
+            if (etaStr) parts.push(etaStr);
+            updateUploadTray({
+              state: navigator.onLine === false ? 'offline' : 'uploading',
+              title: titleStr,
+              pct: fileLoaded >= file.size ? Math.min(99, overallPct) : Math.min(99, overallPct),
+              stats: parts.join(' · '),
+              note: navigator.onLine === false ? t('utOffline') : ''
+            });
+          },
+          onStatus: (kind, info) => {
+            if (kind === 'ok') {
+              updateUploadTray({ state: 'uploading', note: '' });
+            } else if (kind === 'offline') {
+              updateUploadTray({ state: 'offline', note: t('utOffline') });
+            } else if (kind === 'stalled') {
+              updateUploadTray({ state: 'stalled', note: t('utStalled', { s: info.secs || 0 }) });
+            } else if (kind === 'retrying') {
+              updateUploadTray({
+                state: 'retrying',
+                note: t('utRetrying', { n: info.attempt, max: info.max })
+              });
+            } else if (kind === 'verifying') {
+              updateUploadTray({
+                state: 'verifying',
+                pct: Math.max(99, Math.round(((completedBytes + file.size) / Math.max(1, totalAllBytes)) * 100)),
+                note: t('utVerifying')
+              });
+            }
           }
         });
+
+        completedBytes += file.size;
         snippets.push(`![${alt}](${data.url})`);
         if (data.isVideo) insertedVideos++;
       }
+
       if (snippets.length) {
         const { insertedIntoActive, post } = insertMarkdownBlockForTarget(targetPostId, capturedStart, capturedEnd, snippets);
+        let doneNote = '';
         if (!insertedIntoActive && post) {
-          showToast(t('toastMediaInsertedOther', { n: snippets.length, title: post.title || post.id }));
+          doneNote = t('toastMediaInsertedOther', { n: snippets.length, title: post.title || post.id });
         } else if (looksLikePhotosPoster) {
-          showToast(t('toastPhotosPosterTip'));
-        } else {
-          showToast(insertedVideos
-            ? t('toastMediaInserted', { n: snippets.length })
-            : t('toastImgInserted', { n: snippets.length }));
+          doneNote = t('toastPhotosPosterTip');
         }
+        updateUploadTray({
+          state: 'done',
+          title: t('utDone', { n: snippets.length, size: formatBytes(totalAllBytes) }),
+          pct: 100,
+          stats: '100%',
+          note: doneNote,
+          autoHideMs: looksLikePhotosPoster || !insertedIntoActive ? 7000 : 4000
+        });
       }
     } catch (err) {
-      showToast((err && err.message) || t('toastImgUploadFailed'));
+      if (err && err.cancelled) {
+        updateUploadTray({
+          state: 'cancelled',
+          title: t('utCancelled'),
+          stats: '',
+          note: '',
+          autoHideMs: 2600
+        });
+      } else {
+        const reason = (err && err.message) || t('toastImgUploadFailed');
+        updateUploadTray({
+          state: 'error',
+          title: t('utInterrupted', { reason }),
+          note: navigator.onLine === false ? t('utOffline') : '',
+          autoHideMs: 0
+        });
+      }
     } finally {
+      activeUploadAbort = null;
+      uploadCancelRequested = false;
       uploadingImages = false;
       if (elEdImgBtn) elEdImgBtn.disabled = false;
     }

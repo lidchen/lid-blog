@@ -275,6 +275,24 @@
     </div>
   </div>
 
+  <!-- Persistent Era-Authentic Media Upload Progress Tray -->
+  <div id="upload-tray" data-state="idle" role="region" aria-live="polite" hidden>
+    <div class="ut-header">
+      <div class="ut-title-wrap">
+        <span class="ut-dot" aria-hidden="true"></span>
+        <span class="ut-title" id="ut-title"></span>
+      </div>
+      <button class="ut-action-btn" id="ut-action-btn" type="button">Cancel</button>
+    </div>
+    <div class="ut-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="ut-progress">
+      <div class="ut-fill" id="ut-fill"></div>
+    </div>
+    <div class="ut-meta">
+      <span class="ut-stats tabular" id="ut-stats"></span>
+      <span class="ut-note" id="ut-note"></span>
+    </div>
+  </div>
+
   <div id="toast" role="status" aria-live="polite"></div>
 
   <script src="./app.js"></script>

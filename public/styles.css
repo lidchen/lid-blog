@@ -3732,6 +3732,205 @@ body.is-resizing #list-col {
   padding: 4px 2px;
 }
 
+/* Persistent Era-Authentic Upload Progress Tray (zero idle animation cost) */
+#upload-tray {
+  position: fixed;
+  right: 16px;
+  bottom: 38px;
+  width: min(370px, calc(100vw - 32px));
+  padding: 10px 12px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  background: var(--ql-panel-bg);
+  -webkit-backdrop-filter: var(--chrome-blur);
+  backdrop-filter: var(--chrome-blur);
+  border: 1px solid var(--ql-panel-border);
+  border-radius: var(--ql-panel-radius);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.78),
+    0 12px 32px rgba(6, 20, 42, 0.28),
+    0 2px 6px rgba(6, 20, 42, 0.14);
+  color: var(--ink-1);
+  z-index: 210;
+}
+
+#upload-tray[hidden] {
+  display: none;
+}
+
+:root[data-theme="c"] #upload-tray {
+  box-shadow:
+    inset 1px 1px 0 #ffffff,
+    inset -1px -1px 0 #8e8e8e,
+    4px 4px 0 rgba(0, 0, 0, 0.22);
+}
+
+.ut-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ut-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.ut-dot {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 auto;
+  border-radius: var(--dot-radius);
+  background: var(--dot-info-bg);
+  box-shadow: var(--dot-info-shadow);
+}
+
+#upload-tray[data-state="done"] .ut-dot {
+  background: var(--dot-ok-bg);
+  box-shadow: var(--dot-ok-shadow);
+}
+
+#upload-tray[data-state="stalled"] .ut-dot,
+#upload-tray[data-state="retrying"] .ut-dot,
+#upload-tray[data-state="offline"] .ut-dot,
+#upload-tray[data-state="verifying"] .ut-dot {
+  background: var(--dot-warn-bg);
+  box-shadow: var(--dot-warn-shadow);
+}
+
+#upload-tray[data-state="error"] .ut-dot {
+  background: var(--dot-err-bg);
+}
+
+#upload-tray[data-state="cancelled"] .ut-dot {
+  background: #8a94a0;
+}
+
+.ut-title {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--ink-1);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ut-action-btn {
+  flex: 0 0 auto;
+  height: 21px;
+  padding: 0 9px;
+  border-radius: var(--ctrl-radius);
+  border: 1px solid var(--btn-border);
+  background: var(--btn-bg);
+  color: var(--ink-1);
+  font-size: 10.5px;
+  font-weight: 600;
+  box-shadow: var(--btn-shadow);
+  cursor: pointer;
+}
+
+.ut-action-btn:hover:not(:disabled) {
+  background: var(--btn-hover-bg);
+  border-color: var(--btn-hover-border);
+  box-shadow: var(--btn-hover-shadow);
+}
+
+.ut-action-btn:active:not(:disabled) {
+  box-shadow: var(--btn-active-shadow);
+  transform: translateY(0.5px);
+}
+
+.ut-action-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.ut-track {
+  position: relative;
+  width: 100%;
+  height: 10px;
+  overflow: hidden;
+  background: var(--yp-track-bg);
+  border: 1px solid var(--yp-track-border);
+  border-radius: var(--yp-track-radius);
+  box-shadow: var(--yp-track-shadow);
+}
+
+.ut-fill {
+  height: 100%;
+  width: 0%;
+  background: var(--yp-fill-bg);
+  box-shadow: var(--yp-fill-shadow);
+  transition: width 140ms linear;
+}
+
+#upload-tray[data-state="done"] .ut-fill {
+  background: linear-gradient(180deg, #62c882 0%, #269448 50%, #1d7838 100%);
+}
+
+:root[data-theme="c"] #upload-tray[data-state="done"] .ut-fill {
+  background: #228844;
+}
+
+#upload-tray[data-state="stalled"] .ut-fill,
+#upload-tray[data-state="retrying"] .ut-fill,
+#upload-tray[data-state="offline"] .ut-fill {
+  background: linear-gradient(180deg, #f4c66a 0%, #d89216 50%, #bc7a0c 100%);
+}
+
+:root[data-theme="c"] #upload-tray[data-state="stalled"] .ut-fill,
+:root[data-theme="c"] #upload-tray[data-state="retrying"] .ut-fill,
+:root[data-theme="c"] #upload-tray[data-state="offline"] .ut-fill {
+  background: #cc8811;
+}
+
+#upload-tray[data-state="error"] .ut-fill {
+  background: linear-gradient(180deg, #e46e68 0%, #be2a22 50%, #9c1e16 100%);
+}
+
+:root[data-theme="c"] #upload-tray[data-state="error"] .ut-fill {
+  background: #991a1a;
+}
+
+.ut-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 14px;
+}
+
+.ut-stats {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--ink-2);
+}
+
+.ut-note {
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--ink-3);
+}
+
+.ut-note:empty {
+  display: none;
+}
+
+#upload-tray[data-state="stalled"] .ut-note,
+#upload-tray[data-state="retrying"] .ut-note,
+#upload-tray[data-state="offline"] .ut-note {
+  color: #8a5106;
+  font-weight: 600;
+}
+
+#upload-tray[data-state="error"] .ut-title,
+#upload-tray[data-state="error"] .ut-note {
+  color: var(--danger);
+}
+
 /* Era-Authentic Toast (Aero Frosted Bar / Leopard HUD Pill / Platinum Plaque) */
 #toast {
   position: fixed;
